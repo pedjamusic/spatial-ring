@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file. See [standa
 
 ## [Unreleased]
 
+### Dependency Maintenance — 2026-12-04
+
+- Applied in-range updates across root, `api/` and `web/` (no major upgrades), limited to releases at least seven days old. `npm audit` dropped from **17 to 5** findings: the Vite dev-server, React Router, Multer, body-parser, Zod, qs, ESLint/minimatch, fast-uri and ip-address advisories are fixed. Notable versions: Express `5.3.0`, Multer `2.5.0`, Prisma `7.10.1`, React `19.3.1`, React Router `7.18.7`, React Aria `1.22.1`, Vite `8.4.0`, Vitest `5.1.2`, Tailwind `4.3.5`.
+- Removed the scoped `@prisma/config@7.10.0` / `prisma@7.10.0` overrides. After the update they matched nothing; Prisma `7.10.1` ships `deepmerge-ts` `8.0.2` itself, and its `mysql2` `3.24.4` has no advisory. The full installed dependency tree was identical with and without them.
+- Remaining: `cross-spawn` (critical, Windows-only, dev tooling; fix released 2026-11-28, still inside the cooldown) and Prisma's `effect` chain (4 high; Prisma `7.10.1` still pins `effect` `3.20.0`). `npm audit fix --force` would downgrade to Prisma 6 and must not be used.
+- Tracked `.npmrc` (`min-release-age=7`) with a comment. The policy had been silently ignored: local Node `24.14.0` ships npm `11.9.0`, and the setting needs npm `11.10`+. Node `24.21.0` (npm `11.19.0`) is now the local nvm default, matching the Dockerfile; nvm does not read `.node-version`. This update itself was resolved with an equivalent `--before` cutoff.
+- Verified on Node `24.14.0`: **78 API tests** (reset of local `app_test` only, with owner consent), **7 web tests**, ESLint with no errors or warnings, and the root build (existing bundle-size/runtime-env warnings remain). The policy was then confirmed on npm `11.19.0` in a clean login shell. The owner confirmed manual **Pass** on 2026-12-04. Application version remains `0.8.3`.
+
 ### Warehouse Notes Persistence — 2026-10-12
 
 - Fixed warehouse POST and PUT dropping `notes` before passing data to Prisma. Both routes now persist optional text or null; omitted notes preserve an existing value on update, empty strings remain empty strings, and null clears the field. Raw whitespace, quotes, and multiline text are preserved. Non-text values return HTTP 400 before any write, so invalid updates leave the whole record unchanged. No form, schema, migration, dependency, or version changes were needed.
