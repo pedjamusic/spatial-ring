@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Calendar, MapPin } from "lucide-react";
+import { Calendar, MapPin } from "../icons";
 import Badge from "../ui/Badge";
 
 const gradientByVariant = {

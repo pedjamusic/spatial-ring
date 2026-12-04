@@ -9,7 +9,7 @@ import {
   TableBody,
   TableHeader,
 } from "react-aria-components";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "./icons";
 import { getFieldLabel, formatFieldValue } from "../lib/fieldMapping.js";
 import AssetAvatar from "./AssetAvatar";
 import Badge from "./ui/Badge";

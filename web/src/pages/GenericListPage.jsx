@@ -7,7 +7,7 @@ import {
   MenuTrigger,
   Popover,
 } from "react-aria-components";
-import { Check, Filter } from "lucide-react";
+import { Check, Filter } from "../components/icons";
 import ModelTable from "../components/ModelTable";
 import ColumnSettings from "../components/ColumnSettings";
 import SearchInput from "../components/SearchInput";

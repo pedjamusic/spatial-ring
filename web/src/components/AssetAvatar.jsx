@@ -1,4 +1,4 @@
-import { Image as ImageIcon } from "lucide-react";
+import { ImageIcon } from "./icons";
 
 export default function AssetAvatar({
   filename,

@@ -2,7 +2,7 @@ import { useRef, useEffect, useEffectEvent } from "react";
 import flatpickr from "flatpickr";
 import "flatpickr/dist/flatpickr.min.css";
 import "../styles/flatpickr-theme.css";
-import { Calendar } from "lucide-react";
+import { Calendar } from "./icons";
 import { inputClasses } from "../lib/formStyles";
 
 /**

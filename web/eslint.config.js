@@ -24,6 +24,17 @@ export default defineConfig([
     },
     rules: {
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      'no-restricted-imports': ['error', {
+        paths: [{
+          name: 'lucide-react',
+          message: 'Import icons from src/components/icons.js so the icon set can be swapped in one place.',
+        }],
+      }],
     },
+  },
+  {
+    // The one allowed importer of the icon library.
+    files: ['src/components/icons.js'],
+    rules: { 'no-restricted-imports': 'off' },
   },
 ])

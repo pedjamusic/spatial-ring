@@ -12,24 +12,10 @@ import { SidebarMenuButton } from "./SidebarMenuButton";
 import { SidebarSeparator } from "./SidebarSeparator";
 import { useSidebar } from "./useSidebar";
 import { useCrudResources } from "./useCrudResources";
-import { iconRegistry } from "./iconRegistry";
+import { iconRegistry, LayoutDashboard, LogOut, Settings } from "../icons";
 import { getIconByKey } from "./iconUtils";
 
 import { BurgerMenu } from "./BurgerMenu";
-
-// Import your icons (adjust based on your icon library)
-import {
-  Home,
-  Package, // Products
-  Box, // Inventory
-  FolderTree, // Categories
-  Calendar, // Events
-  Settings, // Settings
-  LogOut,
-  LayoutDashboard, // Dashboard (if needed)
-  BarChart3, // Reports (if needed)
-  Users, // Users (if needed)
-} from "lucide-react";
 
 export function AppSidebar() {
   const { shouldHideLabels, isMobile } = useSidebar();

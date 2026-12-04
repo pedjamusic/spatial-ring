@@ -1,5 +1,5 @@
 import { Button } from "react-aria-components";
-import { Menu } from "lucide-react";
+import { Menu } from "../icons";
 import { useSidebar } from "./useSidebar";
 
 export function BurgerMenu({ className = "" }) {

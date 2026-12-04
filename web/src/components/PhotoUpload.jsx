@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FileTrigger, Button } from "react-aria-components";
-import { X } from "lucide-react";
+import { X } from "./icons";
 import { config } from "../config";
 import { toast } from "../lib/toast";
 

@@ -6,7 +6,7 @@ import {
   MenuTrigger,
   Popover,
 } from "react-aria-components";
-import { CircleEllipsis } from "lucide-react";
+import { CircleEllipsis } from "./icons";
 
 export default function ColumnSettings({ meta, config, onToggle, onReset }) {
   // include all non-Json fields so users can re-show previously hidden ones,

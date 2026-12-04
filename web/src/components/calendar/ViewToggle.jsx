@@ -1,4 +1,4 @@
-import { List, CalendarDays, Calendar } from "lucide-react";
+import { List, CalendarDays, Calendar } from "../icons";
 
 const VIEW_OPTIONS = [
   { value: "table", label: "Table", Icon: List },
