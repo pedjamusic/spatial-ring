@@ -25,7 +25,7 @@
     "test:env:check": "node scripts/check-test-env.mjs",
     "test": "npm run test:env:check && cross-env NODE_ENV=test node --env-file=.env.test ../node_modules/vitest/vitest.mjs run",
     "test:watch": "npm run test:env:check && cross-env NODE_ENV=test node --env-file=.env.test ../node_modules/vitest/vitest.mjs",
-    "test:setup": "npm run test:env:check && cross-env NODE_ENV=test node --env-file=.env.test ../node_modules/prisma/build/index.js db push --force-reset",
+    "test:setup": "npm run test:env:check && cross-env NODE_ENV=test node --env-file=.env.test scripts/test-db.mjs",
     "scaffold": "npm run scaffold:resources && npm run scaffold:ui-configs",
     "scaffold:resources": "node scripts/generate-resources.mjs",
     "scaffold:ui-configs": "node scripts/generate-ui-configs.mjs",

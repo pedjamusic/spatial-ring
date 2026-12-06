@@ -1,13 +1,9 @@
-import { execSync } from 'node:child_process';
 import bcrypt from 'bcrypt';
 import prisma from '../src/lib/prisma.js';
+import { resetTestDatabase } from '../scripts/test-db.mjs';
 
 export default async function globalSetup() {
-  execSync('npx prisma db push --force-reset', {
-    stdio: 'pipe',
-    env: { ...process.env, NODE_ENV: 'test' },
-    shell: true,
-  });
+  resetTestDatabase();
 
   const email = 'tester@example.com';
   const pass = 'Pass123!';
