@@ -3,6 +3,9 @@ import prisma from '../lib/prisma.js'
 import { paginateQuery, paginateResponse } from '../lib/pagination.js'
 
 const router = express.Router()
+const BAD_REQUEST = 400;
+
+const isValidNotes = (notes) => notes === undefined || notes === null || typeof notes === 'string';
 
 // GET /api/assetCategories
 router.get('/', async (req, res) => {
@@ -53,9 +56,10 @@ router.get('/:id', async (req, res) => {
 // POST /api/assetCategories
 router.post('/', async (req, res) => {
   try {
-    const { name, description } = req.body
+    const { name, notes } = req.body
+    if (!isValidNotes(notes)) return res.status(BAD_REQUEST).json({ error: 'Notes must be text or null' });
     const category = await prisma.assetCategory.create({
-      data: { name, description }
+      data: { name, notes }
     })
     res.status(201).json(category)
   } catch (error) {
@@ -66,10 +70,11 @@ router.post('/', async (req, res) => {
 // PUT /api/assetCategories/:id
 router.put('/:id', async (req, res) => {
   try {
-    const { name, description } = req.body
+    const { name, notes } = req.body
+    if (!isValidNotes(notes)) return res.status(BAD_REQUEST).json({ error: 'Notes must be text or null' });
     const category = await prisma.assetCategory.update({
       where: { id: req.params.id },
-      data: { name, description }
+      data: { name, notes }
     })
     res.json(category)
   } catch (error) {
