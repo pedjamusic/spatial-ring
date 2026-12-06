@@ -10,7 +10,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 [`docs/EVENT-PLANNING.md`](docs/EVENT-PLANNING.md).
 
 **Milestone 1 — Requirements, reservations, pull sheet** (no AI)
-- [ ] `🟡 medium` **Schema + migration** — event gear window, category tree, warehouse visit order, `EventRequirement`, `Reservation`, category-or-asset CHECK constraint
+- [x] `🟡 medium` **Schema + migration** — event gear window, category tree, warehouse visit order, `EventRequirement`, `Reservation`, category-or-asset CHECK constraint
 - [ ] `🟡 medium` **Window-aware availability** — overlap rule and category subtrees, replacing the date-blind movement sums
 - [ ] `🟢 easy` **Requirements API** — endpoints nested under the event, with input validation
 - [ ] `🟡 medium` **Reservations API** — locked availability check inside the transaction; replaces the asset assignment endpoint
