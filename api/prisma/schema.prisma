@@ -33,6 +33,7 @@ model User {
 
   // relations (optional usage): movements performed by this user
   movements Movement[]
+  reservations Reservation[]
 }
 
 enum AssetStatus {
@@ -55,6 +56,8 @@ model Warehouse {
   kind      String? // e.g., Garage, Storage Unit, Outdoor, Shed
   createdAt DateTime @default(now())
   notes     String?
+  // Route through the storages on the pull sheet: lower first.
+  visitOrder Int @default(0)
   // helper: assets that have this as their default/resting location
   assets    Asset[]
 }
@@ -65,8 +68,14 @@ model AssetCategory {
   createdAt DateTime @default(now())
   notes     String?
 
+  // Tree: top levels for browsing and pull-sheet labels, lower levels for requirements.
+  parentId String?
+  parent   AssetCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children AssetCategory[] @relation("CategoryTree")
+
   // Reverse relation
   assets Asset[]
+  requirements EventRequirement[]
 }
 
 model Asset {
@@ -93,6 +102,8 @@ model Asset {
   restingLocation   Warehouse?     @relation(fields: [restingLocationId], references: [id])
 
   movements Movement[]
+  requirements EventRequirement[]
+  reservations Reservation[]
 
   @@index([status])
   @@index([restingLocationId])
@@ -110,8 +121,13 @@ model Event {
   endsAt     DateTime?
   createdAt  DateTime       @default(now())
 
+  // When gear leaves and returns. Null falls back to startsAt / endsAt.
+  gearOutAt  DateTime?
+  gearBackAt DateTime?
+
   // helper: movements that assign assets to this event
   movements Movement[]
+  requirements EventRequirement[]
 }
 
 model EventLocation {
@@ -145,4 +161,38 @@ model Movement {
   @@index([assetId, performedAt])
   @@index([eventId, performedAt])
   @@index([locationId, performedAt])
+}
+
+// Its CHECK constraints live in prisma/migrations/20261206173630_event_planning/migration.sql because Prisma doesn't model them.
+model EventRequirement {
+  id         String         @id @default(cuid())
+  eventId    String
+  event      Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  // Exactly one of categoryId / assetId: CHECK constraint in the migration + route validation.
+  categoryId String?
+  category   AssetCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assetId    String?
+  asset      Asset?         @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  quantity   Int
+  notes      String?
+  createdAt  DateTime       @default(now())
+
+  reservations Reservation[]
+
+  @@index([eventId])
+}
+
+model Reservation {
+  id            String           @id @default(cuid())
+  requirementId String
+  requirement   EventRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  assetId       String // always a concrete asset, even for a category requirement
+  asset         Asset            @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  quantity      Int
+  createdById   String
+  createdBy     User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime         @default(now())
+
+  @@unique([requirementId, assetId])
+  @@index([assetId])
 }
