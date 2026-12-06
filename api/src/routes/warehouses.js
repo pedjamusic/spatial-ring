@@ -1,11 +1,10 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
 import { paginateQuery, paginateResponse } from '../lib/pagination.js';
+import { FieldError, optionalInt, optionalText } from '../lib/fields.js';
 
 const router = express.Router();
 const BAD_REQUEST = 400;
-
-const isValidNotes = (notes) => notes === undefined || notes === null || typeof notes === 'string';
 
 // GET /api/warehouses
 router.get('/', async (req, res) => {
@@ -44,13 +43,15 @@ router.get('/:id', async (req, res) => {
 // POST /api/warehouses
 router.post('/', async (req, res) => {
   try {
-    const { name, kind, notes } = req.body
-    if (!isValidNotes(notes)) return res.status(BAD_REQUEST).json({ error: 'Notes must be text or null' });
+    const { name, kind } = req.body
+    const notes = optionalText(req.body.notes, 'Notes')
+    const visitOrder = optionalInt(req.body.visitOrder, 'Visit order')
     const warehouse = await prisma.warehouse.create({
-      data: { name, kind, notes }
+      data: { name, kind, notes, visitOrder }
     })
     res.status(201).json(warehouse)
   } catch (error) {
+    if (error instanceof FieldError) return res.status(BAD_REQUEST).json({ error: error.message })
     res.status(400).json({ error: 'Failed to create warehouse' })
   }
 })
@@ -58,14 +59,16 @@ router.post('/', async (req, res) => {
 // PUT /api/warehouses/:id
 router.put('/:id', async (req, res) => {
   try {
-    const { name, kind, notes } = req.body
-    if (!isValidNotes(notes)) return res.status(BAD_REQUEST).json({ error: 'Notes must be text or null' });
+    const { name, kind } = req.body
+    const notes = optionalText(req.body.notes, 'Notes')
+    const visitOrder = optionalInt(req.body.visitOrder, 'Visit order')
     const warehouse = await prisma.warehouse.update({
       where: { id: req.params.id },
-      data: { name, kind, notes }
+      data: { name, kind, notes, visitOrder }
     })
     res.json(warehouse)
   } catch (error) {
+    if (error instanceof FieldError) return res.status(BAD_REQUEST).json({ error: error.message })
     res.status(400).json({ error: 'Failed to update warehouse' })
   }
 })

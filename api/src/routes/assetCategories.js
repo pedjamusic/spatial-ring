@@ -1,11 +1,11 @@
 import express from 'express'
 import prisma from '../lib/prisma.js'
 import { paginateQuery, paginateResponse } from '../lib/pagination.js'
+import { FieldError, optionalId, optionalText } from '../lib/fields.js'
+import { createsCycle } from '../lib/categoryTree.js'
 
 const router = express.Router()
 const BAD_REQUEST = 400;
-
-const isValidNotes = (notes) => notes === undefined || notes === null || typeof notes === 'string';
 
 // GET /api/assetCategories
 router.get('/', async (req, res) => {
@@ -22,6 +22,7 @@ router.get('/', async (req, res) => {
         take,
         orderBy: { name: 'asc' },
         include: {
+          parent: { select: { id: true, name: true } },
           _count: {
             select: { assets: true }
           }
@@ -41,6 +42,7 @@ router.get('/:id', async (req, res) => {
     const category = await prisma.assetCategory.findUnique({
       where: { id: req.params.id },
       include: {
+        parent: { select: { id: true, name: true } },
         _count: {
           select: { assets: true }
         }
@@ -56,13 +58,18 @@ router.get('/:id', async (req, res) => {
 // POST /api/assetCategories
 router.post('/', async (req, res) => {
   try {
-    const { name, notes } = req.body
-    if (!isValidNotes(notes)) return res.status(BAD_REQUEST).json({ error: 'Notes must be text or null' });
+    const { name } = req.body
+    const notes = optionalText(req.body.notes, 'Notes')
+    const parentId = optionalId(req.body.parentId, 'Parent')
+    if (parentId && !(await prisma.assetCategory.findUnique({ where: { id: parentId }, select: { id: true } }))) {
+      return res.status(BAD_REQUEST).json({ error: 'Parent category not found' })
+    }
     const category = await prisma.assetCategory.create({
-      data: { name, notes }
+      data: { name, notes, parentId }
     })
     res.status(201).json(category)
   } catch (error) {
+    if (error instanceof FieldError) return res.status(BAD_REQUEST).json({ error: error.message })
     res.status(400).json({ error: 'Failed to create category' })
   }
 })
@@ -70,14 +77,28 @@ router.post('/', async (req, res) => {
 // PUT /api/assetCategories/:id
 router.put('/:id', async (req, res) => {
   try {
-    const { name, notes } = req.body
-    if (!isValidNotes(notes)) return res.status(BAD_REQUEST).json({ error: 'Notes must be text or null' });
+    const { name } = req.body
+    const notes = optionalText(req.body.notes, 'Notes')
+    const parentId = optionalId(req.body.parentId, 'Parent')
+    if (parentId) {
+      const parentOf = async (id) => {
+        const row = await prisma.assetCategory.findUnique({ where: { id }, select: { parentId: true } })
+        return row ? row.parentId : null
+      }
+      if (await createsCycle(req.params.id, parentId, parentOf)) {
+        return res.status(BAD_REQUEST).json({ error: "A category can't be inside itself" })
+      }
+      if (!(await prisma.assetCategory.findUnique({ where: { id: parentId }, select: { id: true } }))) {
+        return res.status(BAD_REQUEST).json({ error: 'Parent category not found' })
+      }
+    }
     const category = await prisma.assetCategory.update({
       where: { id: req.params.id },
-      data: { name, notes }
+      data: { name, notes, parentId }
     })
     res.json(category)
   } catch (error) {
+    if (error instanceof FieldError) return res.status(BAD_REQUEST).json({ error: error.message })
     res.status(400).json({ error: 'Failed to update category' })
   }
 })

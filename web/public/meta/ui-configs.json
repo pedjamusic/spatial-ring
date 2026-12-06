@@ -16,6 +16,9 @@
     },
     "assets": {
       "hideFromColumnSettings": true
+    },
+    "visitOrder": {
+      "label": "Visit order"
     }
   },
   "AssetCategory": {
@@ -34,6 +37,22 @@
       "hideFromColumnSettings": true
     },
     "assets": {
+      "hideFromColumnSettings": true
+    },
+    "parentId": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "parent": {
+      "label": "Parent",
+      "path": "parent.name"
+    },
+    "children": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "requirements": {
+      "hidden": true,
       "hideFromColumnSettings": true
     }
   },
@@ -94,6 +113,14 @@
     },
     "movements": {
       "hideFromColumnSettings": true
+    },
+    "requirements": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "reservations": {
+      "hidden": true,
+      "hideFromColumnSettings": true
     }
   },
   "Event": {
@@ -143,6 +170,18 @@
       "hideInTable": true
     },
     "movements": {
+      "hideFromColumnSettings": true
+    },
+    "gearOutAt": {
+      "label": "Gear out",
+      "hideInTable": true
+    },
+    "gearBackAt": {
+      "label": "Gear back",
+      "hideInTable": true
+    },
+    "requirements": {
+      "hidden": true,
       "hideFromColumnSettings": true
     }
   },

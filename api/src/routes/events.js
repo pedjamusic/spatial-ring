@@ -1,8 +1,28 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
 import { paginateQuery, paginateResponse } from '../lib/pagination.js';
+import { FieldError, optionalDate } from '../lib/fields.js';
 
 const router = express.Router();
+const BAD_REQUEST = 400;
+const GEAR_WINDOW_ERROR = 'The gear window ends before it starts';
+
+function parseEventDates(body) {
+  return {
+    startsAt: optionalDate(body.startsAt, 'Start'),
+    endsAt: optionalDate(body.endsAt, 'End'),
+    gearOutAt: optionalDate(body.gearOutAt, 'Gear out'),
+    gearBackAt: optionalDate(body.gearBackAt, 'Gear back'),
+  };
+}
+
+// Incoming values (undefined = keep) merged over the stored row, if any.
+function gearWindowIsBackwards(incoming, stored) {
+  const pick = (key) => (incoming[key] !== undefined ? incoming[key] : stored?.[key] ?? null);
+  const start = pick('gearOutAt') ?? pick('startsAt');
+  const end = pick('gearBackAt') ?? pick('endsAt');
+  return start !== null && end !== null && end < start;
+}
 
 function getScopeWhere(scope) {
   const now = new Date();
@@ -329,12 +349,17 @@ router.post('/:id/assignments', async (req, res) => {
 // POST /api/events
 router.post('/', async (req, res) => {
   try {
-    const { name, locationId, startsAt, endsAt, notes } = req.body
+    const { name, locationId, notes } = req.body
+    const dates = parseEventDates(req.body)
+    if (gearWindowIsBackwards(dates, null)) {
+      return res.status(BAD_REQUEST).json({ error: GEAR_WINDOW_ERROR })
+    }
     const event = await prisma.event.create({
-      data: { name, locationId, startsAt: startsAt ? new Date(startsAt) : null, endsAt: endsAt ? new Date(endsAt) : null, notes }
+      data: { name, locationId, ...dates, notes }
     })
     res.status(201).json(event)
   } catch (error) {
+    if (error instanceof FieldError) return res.status(BAD_REQUEST).json({ error: error.message })
     res.status(400).json({ error: 'Failed to create event' })
   }
 })
@@ -342,13 +367,20 @@ router.post('/', async (req, res) => {
 // PUT /api/events/:id
 router.put('/:id', async (req, res) => {
   try {
-    const { name, locationId, startsAt, endsAt, notes } = req.body
+    const { name, locationId, notes } = req.body
+    const dates = parseEventDates(req.body)
+    const stored = await prisma.event.findUnique({ where: { id: req.params.id } })
+    if (!stored) return res.status(404).json({ error: 'Event not found' })
+    if (gearWindowIsBackwards(dates, stored)) {
+      return res.status(BAD_REQUEST).json({ error: GEAR_WINDOW_ERROR })
+    }
     const event = await prisma.event.update({
       where: { id: req.params.id },
-      data: { name, locationId, startsAt: startsAt ? new Date(startsAt) : null, endsAt: endsAt ? new Date(endsAt) : null, notes }
+      data: { name, locationId, ...dates, notes }
     })
     res.json(event)
   } catch (error) {
+    if (error instanceof FieldError) return res.status(BAD_REQUEST).json({ error: error.message })
     res.status(400).json({ error: 'Failed to update event' })
   }
 })
