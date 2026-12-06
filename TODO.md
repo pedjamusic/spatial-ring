@@ -4,6 +4,34 @@ Items mentioned during development but deferred. Not urgent — just so nothing 
 
 Effort tags: `⚡ quick` (<30 min) · `🟢 easy` (<half day) · `🟡 medium` (1-2 days) · `🔴 large` (3+ days)
 
+## Roadmap — Event Planning
+
+Goal: "this event has these requirements — what do we pull, and do we have it?" Design and decisions:
+[`docs/EVENT-PLANNING.md`](docs/EVENT-PLANNING.md).
+
+**Milestone 1 — Requirements, reservations, pull sheet** (no AI)
+- [ ] `🟡 medium` **Schema + migration** — event gear window, category tree, warehouse visit order, `EventRequirement`, `Reservation`, category-or-asset CHECK constraint
+- [ ] `🟡 medium` **Window-aware availability** — overlap rule and category subtrees, replacing the date-blind movement sums
+- [ ] `🟢 easy` **Requirements API** — endpoints nested under the event, with input validation
+- [ ] `🟡 medium` **Reservations API** — locked availability check inside the transaction; replaces the asset assignment endpoint
+- [ ] `🟡 medium` **Event page requirement lines** — status colours and a one-click substitute dropdown
+- [ ] `🟢 easy` **Auto-fill** — fill every line from available gear with one button
+- [ ] `🟡 medium` **Printable pull sheet** — grouped by storage visit order, then shelf
+- [ ] `🟢 easy` **Type-ahead item picker** — trigram matching for model numbers and abbreviations
+
+**Milestone 2 — Suggestions without AI**
+- [ ] `🔴 large` **Kits** — reusable requirement lists, applied to an event in one step
+- [ ] `🟡 medium` **Accessory rules** — e.g. per wedge: 1 Speakon, 1 power cable
+- [ ] `🟢 easy` **Copy requirements from a past event**
+
+**Milestone 3 — Load-out / load-in**
+- [ ] `🔴 large` **Check-out and return against the pull sheet** — phone checklist, writes movements linked to reservations
+- [ ] `🟡 medium` **Overdue-aware availability** — gear out and not returned blocks later events
+
+**Milestone 4 — AI requirement draft**
+- [ ] `🔴 large` **Draft requirements from the event description** — constrained to existing categories, grounded in kits, always a draft
+- [ ] `🔴 large` **Embedding match of free text to categories and assets** — see Search & AI Phase 2
+
 ## Deployment
 
 - [x] `🟢 easy` **Deployment packaging** — fix clean-clone Docker inputs, exclude local credentials/backups, generate safe runtime config, and correct production migration/origin instructions
@@ -32,7 +60,11 @@ Effort tags: `⚡ quick` (<30 min) · `🟢 easy` (<half day) · `🟡 medium` (
 - [ ] `🟢 easy` **Time support in date range picker** — `enableTime` prop exists but is `false` by default; wire up if events need time-of-day
 - [ ] `🔴 large` **Recurring events** — no recurrence model; would need schema + UI changes
 
-## Modern JS Adoption
+## Tech health
+
+Code quality work with no user-facing change. Below the event-planning roadmap in priority.
+
+### Modern JS Adoption
 
 - [x] `⚡ quick` **`Object.groupBy()` in GlobalSearch** — `GlobalSearch.jsx:139-146` manually groups with `.reduce()`; `Object.groupBy(results, item => item.model)` is cleaner (note: won't pre-populate empty keys)
 - [x] `⚡ quick` **`.toSorted()` in 2 spots** — `UpcomingEvents.jsx:37` and `ModelTable.jsx:76-83` use `.sort()` on filtered arrays; `.toSorted()` signals immutability intent (not a bug, style improvement)
@@ -67,7 +99,7 @@ Effort tags: `⚡ quick` (<30 min) · `🟢 easy` (<half day) · `🟡 medium` (
 
 </details>
 
-## TypeScript Migration
+### TypeScript Migration
 
 Gradual migration with `allowJs: true` — convert everything except `ModelForm.jsx` (470 lines of deeply dynamic metadata-driven rendering; not worth the type gymnastics). TS still type-checks the boundary where typed components call ModelForm.
 

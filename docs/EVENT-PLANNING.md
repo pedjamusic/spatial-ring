@@ -1,0 +1,174 @@
+# Event Planning — Design
+
+Status: **proposed, not implemented** (agreed 2026-12-06). Roadmap and progress live in
+[`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
+
+## Purpose
+
+Spatial Ring is an inventory app built around events rather than stock levels. It answers one question:
+
+> We have this event with these requirements. What do we need to pull to supply and support it, and do we have it?
+
+The users are a theater and sound crew who work fast and on paper. The app has to save time, never cost it.
+
+## Constraint: planning time vs crew time
+
+| | Planning | Execution |
+|---|---|---|
+| Who | One planner, before the show | The whole crew, at load-out / load-in |
+| Where | Desk: event page | Storage: printed pull sheet, later a phone checklist |
+| Interaction | The app proposes, the planner fixes exceptions | Tick boxes only: no typing, no searching, no decisions |
+
+Every shortfall is resolved during planning, so nothing on the execution screen needs a decision.
+
+## Lifecycle
+
+| Stage | Meaning | Model | Effect on availability |
+|---|---|---|---|
+| Needed | "This show needs 4 vocal mics" | `EventRequirement` | None |
+| Reserved | Imminent, accounted for, set aside | `Reservation` | Unavailable to events whose gear window overlaps |
+| Out | Physically on the truck | `Movement` check-out (milestone 3) | Unavailable to everyone until returned |
+| Back | Returned to its shelf | `Movement` return (milestone 3) | Available again |
+
+## Model
+
+New and changed fields only. Existing fields are unchanged.
+
+```prisma
+model Event {
+  // When gear leaves and returns. Null falls back to startsAt / endsAt.
+  gearOutAt    DateTime?
+  gearBackAt   DateTime?
+  requirements EventRequirement[]
+}
+
+model AssetCategory {
+  // Tree: top levels for browsing and pull-sheet labels, lower levels for requirements.
+  parentId String?
+  parent   AssetCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children AssetCategory[] @relation("CategoryTree")
+  requirements EventRequirement[]
+}
+
+model Warehouse {
+  // Route through the storages on the pull sheet: lower first.
+  visitOrder Int @default(0)
+}
+
+model EventRequirement {
+  id         String   @id @default(cuid())
+  eventId    String
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  // Exactly one of categoryId / assetId: CHECK constraint in the migration + route validation.
+  categoryId String?
+  category   AssetCategory? @relation(fields: [categoryId], references: [id])
+  assetId    String?
+  asset      Asset?   @relation(fields: [assetId], references: [id])
+  quantity   Int
+  notes      String?
+  createdAt  DateTime @default(now())
+  reservations Reservation[]
+
+  @@index([eventId])
+}
+
+model Reservation {
+  id            String   @id @default(cuid())
+  requirementId String
+  requirement   EventRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  assetId       String   // always a concrete asset, even for a category requirement
+  asset         Asset    @relation(fields: [assetId], references: [id])
+  quantity      Int
+  createdById   String
+  createdBy     User     @relation(fields: [createdById], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([assetId])
+  @@index([requirementId])
+}
+```
+
+`Asset` and `User` gain the matching back-relations.
+
+### Why it is shaped this way
+
+- **One gear window per event.** A reservation has no dates of its own; it uses its event's window. If the
+  show moves, its reservations move with it, and any new clash shows up immediately.
+- **Reservation → requirement, not → event.** A substitute keeps its link to the need it fills, so the
+  pull sheet can show "Beta 58 (for SM58)".
+- **Category tree, not tags.** Each item has one place on the shelf and on the sheet, which keeps auto-fill
+  and grouping unambiguous. The table has a few dozen rows, so subtrees are walked in JS. Prisma can't
+  express recursive CTEs.
+- **Two kinds of interchangeability.** Identical units are one asset with `quantity` (40× 10m XLR).
+  Different items that do the same job share a category (SM58, Beta 58 → "Vocal dynamic").
+
+## Rules
+
+**Gear window.** `[gearOutAt ?? startsAt, gearBackAt ?? endsAt]`. An event without both ends of a window can
+hold requirements but not reservations; reserve and auto-fill stay disabled until it has dates.
+
+**Availability** of asset X for window [a, b]:
+
+```
+X.quantity
+  − Σ reservations on X from other events whose window overlaps [a, b]   (other.start < b AND other.end > a)
+  − all of it, if X.status = Maintenance
+```
+
+The sum is deliberately cautious: two non-overlapping reservations inside the window both count. Exact
+peak-concurrency can replace it later behind the same function. Milestone 3 adds a second source,
+gear checked out and not returned, so overdue gear blocks later events.
+
+**Line status.** covered = Σ its reservations. Green when covered = quantity, amber when partly covered,
+red when nothing is covered, or when a date change has pushed reservations past availability.
+
+**Concurrency.** The availability check and the insert run in one transaction, with the asset row locked
+(`SELECT … FOR UPDATE`). The current assignment endpoint checks before its transaction and can over-book.
+
+**Substitutes.** These are the other items in the same category. They are not a separate table.
+- On a category line, the dropdown lists every item in the category and below it, with its free quantity.
+  One click reserves `min(still short, free)`.
+- On a specific-asset line that is short, the dropdown offers items from that asset's own category.
+
+**Auto-fill.** One button fills every line from available gear. Category lines prefer the fewest separate
+items (largest free quantity first), with storage `visitOrder` as the tie-break. Asset lines fill only from
+that asset; a substitute is the planner's choice. The exact ordering will be refined when the button is built.
+
+**Pull sheet.** Printed A4 (`@media print`). Grouped by storage (`visitOrder`), then shelf in natural order
+(`B2` before `B10`). Each row: out box, quantity, item, shelf, department (top-level category), back box.
+Storages with nothing reserved are omitted. Items with no storage or shelf go into an "Unknown location"
+group. Unfilled lines are listed at the end as "source / hire". Location means the item's home
+(`restingLocation`) until milestone 3 tracks where gear actually is.
+
+## Effect on existing code
+
+- The event "assign asset" flow becomes "reserve". It stops writing `InUse` movements and stops setting
+  `Asset.status`.
+- Existing `InUse` movements stay as history and are not converted. `Movement` is left alone until
+  milestone 3, which adds check-out and return.
+- Requirements and reservations are edited from the event page through dedicated endpoints that validate.
+  They get no generic CRUD routes and are hidden from the sidebar in `ui-configs.json`.
+- `Asset.status` is a manual flag; only `Maintenance` affects availability.
+
+## Suggestions (milestones 2 and 4)
+
+Two separate problems:
+
+1. **Which item does this phrase mean?** This is matching: trigram type-ahead first, embeddings later.
+2. **How many, and what comes with it?** Vectors can't answer this. The answers come from:
+   - kits, written once by the planner
+   - accessory rules (per wedge: 1 Speakon, 1 power cable)
+   - copying a past event
+   - an AI draft built from the event description
+
+The AI draft is constrained to existing categories and uses kits as examples. Its output is always a draft
+for the planner to accept. It never reserves anything. Kits come before AI because there is no usage
+history to learn from yet.
+
+Item names are model numbers and abbreviations (`SM58`, `SM-58`, `QL1`), so `pg_trgm` likely suits
+type-ahead better than full-text stemming. Test it against real asset names first.
+
+## Out of scope
+
+Tentative holds for unconfirmed shows, per-unit serial tracking, partial maintenance (1 of 10 broken),
+hiring in from other companies, multiple gear windows per event.
