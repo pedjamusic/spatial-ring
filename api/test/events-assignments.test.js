@@ -50,7 +50,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await prisma.movement.deleteMany({ where: { eventId } });
+  // An undefined eventId makes Prisma drop the filter and delete every movement.
+  await prisma.movement.deleteMany({ where: { eventId: { in: [eventId].filter(Boolean) } } });
   await prisma.asset.deleteMany({
     where: {
       id: { in: [assetAId, assetBId].filter(Boolean) },

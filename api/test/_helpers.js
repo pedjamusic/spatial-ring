@@ -18,14 +18,3 @@ export async function login() {
   if (r.status !== 200) throw new Error('Login failed');
   return { Authorization: `Bearer ${r.body.token}` };
 }
-
-export async function clearData() {
-  // delete order matters when relations exist
-  await prisma.$transaction([
-    prisma.asset.deleteMany(),
-    prisma.event.deleteMany(),
-    prisma.eventLocation.deleteMany(),
-    prisma.warehouse.deleteMany(),
-    prisma.assetCategory.deleteMany(),
-  ]);
-}
