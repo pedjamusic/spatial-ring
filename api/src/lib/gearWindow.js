@@ -10,3 +10,8 @@ export function gearWindow(event) {
   if (start === null || end === null) return null;
   return { start, end };
 }
+
+// Half-open windows: one that ends exactly where another starts does not overlap it.
+export function overlaps(a, b) {
+  return a.start < b.end && b.start < a.end;
+}
