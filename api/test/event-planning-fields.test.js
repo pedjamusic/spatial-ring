@@ -15,6 +15,10 @@ const ENDS = '2027-03-12T00:00:00.000Z';
 const GEAR_OUT = '2027-03-09T00:00:00.000Z';
 const GEAR_BACK = '2027-03-13T00:00:00.000Z';
 const BEFORE_STARTS = '2027-03-01T00:00:00.000Z';
+const ONE_DAY_SHOW = '2027-12-12T00:00:00.000Z';
+const SAME_DAY_GEAR_OUT = '2027-12-12T10:00:00.000Z';
+const SHOW_ENDS_HOURS_EARLY = '2027-03-09T20:00:00.000Z';
+const EVENT_ORDER_ERROR = 'The event ends before it starts';
 const SAMPLE_VISIT_ORDER = 7;
 const PARSED_VISIT_ORDER = 3;
 const FRACTIONAL_VISIT_ORDER = 2.5;
@@ -128,6 +132,25 @@ describe('Event planning fields', () => {
       const response = await createEvent({ startsAt: STARTS, endsAt: STARTS });
       expect(response.status).toBe(HTTP_CREATED);
       expect(new Date((await readEvent(response.body.id)).endsAt).toISOString()).toBe(STARTS);
+    });
+
+    it('accepts a one-day show with only gear out set later that day', async () => {
+      const response = await createEvent({
+        startsAt: ONE_DAY_SHOW, endsAt: ONE_DAY_SHOW, gearOutAt: SAME_DAY_GEAR_OUT,
+      });
+      expect(response.status).toBe(HTTP_CREATED);
+    });
+
+    it('rejects a zero-length gear window', async () => {
+      const response = await createEvent({ gearOutAt: GEAR_OUT, gearBackAt: GEAR_OUT });
+      expect(response.status).toBe(HTTP_BAD_REQUEST);
+      expect(response.body.error).toBe('The gear window ends before it starts');
+    });
+
+    it('rejects a show that ends hours before it starts', async () => {
+      const response = await createEvent({ startsAt: STARTS, endsAt: SHOW_ENDS_HOURS_EARLY });
+      expect(response.status).toBe(HTTP_BAD_REQUEST);
+      expect(response.body.error).toBe(EVENT_ORDER_ERROR);
     });
 
     it('returns 404 when PUT targets an unknown id', async () => {

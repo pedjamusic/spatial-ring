@@ -2,10 +2,12 @@ import express from 'express';
 import prisma from '../lib/prisma.js';
 import { paginateQuery, paginateResponse } from '../lib/pagination.js';
 import { FieldError, optionalDate } from '../lib/fields.js';
+import { gearWindow } from '../lib/gearWindow.js';
 
 const router = express.Router();
 const BAD_REQUEST = 400;
 const GEAR_WINDOW_ERROR = 'The gear window ends before it starts';
+const EVENT_ORDER_ERROR = 'The event ends before it starts';
 
 function parseEventDates(body) {
   return {
@@ -17,11 +19,20 @@ function parseEventDates(body) {
 }
 
 // Incoming values (undefined = keep) merged over the stored row, if any.
-function gearWindowIsBackwards(incoming, stored) {
+// Returns the error message for invalid dates, or null.
+function eventDatesError(incoming, stored) {
   const pick = (key) => (incoming[key] !== undefined ? incoming[key] : stored?.[key] ?? null);
-  const start = pick('gearOutAt') ?? pick('startsAt');
-  const end = pick('gearBackAt') ?? pick('endsAt');
-  return start !== null && end !== null && end < start;
+  const merged = {
+    startsAt: pick('startsAt'),
+    endsAt: pick('endsAt'),
+    gearOutAt: pick('gearOutAt'),
+    gearBackAt: pick('gearBackAt'),
+  };
+  // Checked on its own: the +1 day fallback would let a show end hours before it starts.
+  if (merged.startsAt && merged.endsAt && merged.endsAt < merged.startsAt) return EVENT_ORDER_ERROR;
+  const window = gearWindow(merged);
+  if (window && window.end <= window.start) return GEAR_WINDOW_ERROR;
+  return null;
 }
 
 function getScopeWhere(scope) {
@@ -351,9 +362,8 @@ router.post('/', async (req, res) => {
   try {
     const { name, locationId, notes } = req.body
     const dates = parseEventDates(req.body)
-    if (gearWindowIsBackwards(dates, null)) {
-      return res.status(BAD_REQUEST).json({ error: GEAR_WINDOW_ERROR })
-    }
+    const datesError = eventDatesError(dates, null)
+    if (datesError) return res.status(BAD_REQUEST).json({ error: datesError })
     const event = await prisma.event.create({
       data: { name, locationId, ...dates, notes }
     })
@@ -371,9 +381,8 @@ router.put('/:id', async (req, res) => {
     const dates = parseEventDates(req.body)
     const stored = await prisma.event.findUnique({ where: { id: req.params.id } })
     if (!stored) return res.status(404).json({ error: 'Event not found' })
-    if (gearWindowIsBackwards(dates, stored)) {
-      return res.status(BAD_REQUEST).json({ error: GEAR_WINDOW_ERROR })
-    }
+    const datesError = eventDatesError(dates, stored)
+    if (datesError) return res.status(BAD_REQUEST).json({ error: datesError })
     const event = await prisma.event.update({
       where: { id: req.params.id },
       data: { name, locationId, ...dates, notes }

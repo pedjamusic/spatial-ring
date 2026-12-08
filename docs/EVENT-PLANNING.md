@@ -104,7 +104,9 @@ model Reservation {
 
 ## Rules
 
-**Gear window.** `[gearOutAt ?? startsAt, gearBackAt ?? endsAt]`. An event without both ends of a window can
+**Gear window.** `[gearOutAt ?? startsAt, gearBackAt ?? endsAt + 1 day)`, half-open. Show dates are whole days
+(a date-only show is stored at the start of its last day), so the fallback end is a day later; a planner sets
+"Gear back" when gear stays out overnight. An event without both ends of a window can
 hold requirements but not reservations; reserve and auto-fill stay disabled until it has dates.
 
 **Availability** of asset X for window [a, b]:
