@@ -2,6 +2,7 @@ import express from 'express'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
 import prisma from '../lib/prisma.js'
+import { authenticateToken } from '../middleware/auth.js'
 
 if (!process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET environment variable is required')
@@ -23,7 +24,10 @@ function validateAuthInput(email, password) {
   return null
 }
 
-router.post('/register', async (req, res) => {
+// Only a logged-in user can add an account: every account has full access, so open
+// registration let anyone in (audit 4.1). The first user of an empty database comes
+// from the planned setup wizard (TODO.md "First-run setup wizard").
+router.post('/register', authenticateToken, async (req, res) => {
   try {
     const { name, email, password } = req.body
 

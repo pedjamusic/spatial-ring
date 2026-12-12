@@ -35,6 +35,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 ## Deployment
 
 - [x] `🟢 easy` **Deployment packaging** — fix clean-clone Docker inputs, exclude local credentials/backups, generate safe runtime config, and correct production migration/origin instructions
+- [ ] `🟡 medium` **First-run setup wizard** — WordPress-style installer that creates the first user on an empty database; registration needs a login since audit 4.1, so today the first user is added by hand
 
 ## API
 
