@@ -142,6 +142,26 @@ Storages with nothing reserved are omitted. Items with no storage or shelf go in
 group. Unfilled lines are listed at the end as "source / hire". Location means the item's home
 (`restingLocation`) until milestone 3 tracks where gear actually is.
 
+## Requirements API
+
+Nested under the event in `api/src/routes/eventRequirements.js`. Every response line carries `covered`
+(Σ its reservations); the line's colour is computed by the event page once reservations exist.
+
+| Method | Path | Body | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/events/:eventId/requirements` | – | 200 `{ data: [line] }`, oldest first | 404 event |
+| POST | `…/requirements` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 event |
+| PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
+| DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
+
+- **The target can't be changed.** A PUT with `categoryId` or `assetId` is a 400: reservations fill that
+  target, so switching it would leave them filling the wrong need. Delete the line and add a new one.
+- **Quantity can't drop below `covered`** (409): unreserve first.
+- **Quantity isn't capped at stock.** A shortfall is a real state, shown as "source / hire".
+- Duplicate targets on one event are allowed (different notes, e.g. band vs MC), and so is any category level.
+- A referenced category or asset that doesn't exist is a 400, checked before the insert so the CHECK
+  constraint and foreign keys never surface as raw database errors.
+
 ## Effect on existing code
 
 - The event "assign asset" flow becomes "reserve". It stops writing `InUse` movements and stops setting
