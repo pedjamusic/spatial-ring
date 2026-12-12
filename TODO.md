@@ -48,6 +48,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 - [x] `🟢 easy` **Form error notification → toast** — removed inline error `<div>` from `GenericFormPage.jsx`; all errors now use `toast.error()` only
 - [x] `🟡 medium` **Form element consistency** — all CRUD form elements now share unified styling and validation behavior, including relation selects, number zero handling, and date-range widget validation flow
 - [ ] `🟢 easy` **Bundle size** — currently ~620kB; consider code splitting / lazy loading routes (`React.lazy` + `Suspense`)
+- [ ] `🟡 medium` **Upgrade react-router 7 → 8** — 7.18.7 is the last v7 release, so future fixes land only in v8. Aikido AIKIDO-2026-887720 (`createRequestHandler` URIError) doesn't affect us: client-only `BrowserRouter`, and no server-side React Router code runs. Check the v8 breaking changes against the ~15 files importing `react-router-dom`
 - [ ] `🔴 large` **Settings page** — sidebar has a placeholder "Settings Group" comment (`AppSidebar.jsx`) but no implementation
 - [ ] `🔴 large` **Mobile app** — `mobile/` workspace exists as an empty placeholder
 
