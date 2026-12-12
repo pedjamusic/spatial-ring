@@ -36,16 +36,18 @@ app.options(
 
 // Serve uploaded photos as static files (public - no auth needed)
 const assetsDir = path.resolve(__dirname, "../uploads/assets");
-app.use(
-  "/uploads/assets",
-  express.static(assetsDir, {
-    index: false,
-    setHeaders(res, filePath) {
-      if (/\.(png|jpe?g|webp|gif|svg)$/i.test(filePath)) {
-        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-      }
-    },
-  }),
+// Only photo extensions are served (audit 4.3). Files saved before upload sniffing may be
+// .html, .js or .svg, which would run as pages or scripts on the app's origin. Anything
+// else falls through to the 404 handler.
+const SERVED_PHOTO_PATH = /\.(jpe?g|png|webp)$/i;
+const serveAssetPhotos = express.static(assetsDir, {
+  index: false,
+  setHeaders(res) {
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  },
+});
+app.use("/uploads/assets", (req, res, next) =>
+  SERVED_PHOTO_PATH.test(req.path) ? serveAssetPhotos(req, res, next) : next(),
 );
 
 // Rate limiting for auth routes
