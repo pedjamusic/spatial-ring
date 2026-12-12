@@ -1,6 +1,8 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
-import { FieldError, optionalId, optionalInt, optionalText } from '../lib/fields.js';
+import { FieldError, optionalId, optionalText } from '../lib/fields.js';
+import { MIN_QUANTITY, requiredQuantity, sumQuantities } from '../lib/coverage.js';
+import { lockRequirementLine } from '../lib/requirementLock.js';
 
 // Mounted at /events/:eventId/requirements, so the event id arrives in req.params.
 const router = express.Router({ mergeParams: true });
@@ -11,7 +13,6 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 
-const MIN_QUANTITY = 1;
 const EVENT_NOT_FOUND = 'Event not found';
 const REQUIREMENT_NOT_FOUND = 'Requirement not found';
 const TARGET_REQUIRED_ERROR = 'Give exactly one of categoryId or assetId';
@@ -32,20 +33,8 @@ const LINE_SELECT = {
   reservations: { select: { quantity: true } },
 };
 
-function sumQuantities(reservations) {
-  return reservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
-}
-
 function toLine({ reservations, ...line }) {
   return { ...line, covered: sumQuantities(reservations) };
-}
-
-function requiredQuantity(value) {
-  const quantity = optionalInt(value, 'Quantity');
-  if (quantity === undefined || quantity < MIN_QUANTITY) {
-    throw new FieldError(`Quantity must be a whole number of at least ${MIN_QUANTITY}`);
-  }
-  return quantity;
 }
 
 // Boundary parser. Undefined keys mean "keep" on an update. The target (category or asset)
@@ -135,9 +124,10 @@ router.put('/:id', async (req, res) => {
   const { quantity, notes } = parsed;
 
   // Lock the line while comparing: a reservation added between the check and the update
-  // would otherwise leave covered above quantity. TODO.md "Reservations API" must take the same lock.
+  // would otherwise leave covered above quantity. The reservations PUT (eventReservations.js) takes
+  // the same lock, line first and then the asset, so the two run one after the other.
   const outcome = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "EventRequirement" WHERE "id" = ${id} AND "eventId" = ${eventId} FOR UPDATE`;
+    await lockRequirementLine(tx, eventId, id);
     const stored = await tx.eventRequirement.findFirst({ where: { id, eventId }, select: LINE_SELECT });
     if (!stored) return { status: HTTP_NOT_FOUND };
 

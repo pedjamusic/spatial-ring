@@ -13,8 +13,8 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 - [x] `🟡 medium` **Schema + migration** — event gear window, category tree, warehouse visit order, `EventRequirement`, `Reservation`, category-or-asset CHECK constraint
 - [ ] `🟡 medium` **Window-aware availability** — overlap rule and category subtrees, replacing the date-blind movement sums
 - [x] `🟢 easy` **Requirements API** — endpoints nested under the event, with input validation
-- [ ] `🟡 medium` **Reservations API** — locked availability check inside the transaction; replaces the asset assignment endpoint
-- [ ] `🟡 medium` **Event page requirement lines** — status colours and a one-click substitute dropdown
+- [x] `🟡 medium` **Reservations API** — line and asset locked inside the transaction, so a line is never over-covered or over-booked
+- [ ] `🟡 medium` **Event page requirement lines** — status colours and a one-click substitute dropdown; replaces the asset assignment endpoints
 - [ ] `🟢 easy` **Auto-fill** — fill every line from available gear with one button
 - [ ] `🟡 medium` **Printable pull sheet** — grouped by storage visit order, then shelf
 - [ ] `🟢 easy` **Type-ahead item picker** — trigram matching for model numbers and abbreviations

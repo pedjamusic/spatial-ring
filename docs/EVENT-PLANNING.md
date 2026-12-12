@@ -124,8 +124,11 @@ gear checked out and not returned, so overdue gear blocks later events.
 **Line status.** covered = Σ its reservations. Green when covered = quantity, amber when partly covered,
 red when nothing is covered, or when a date change has pushed reservations past availability.
 
-**Concurrency.** The availability check and the insert run in one transaction, with the asset row locked
-(`SELECT … FOR UPDATE`). The current assignment endpoint checks before its transaction and can over-book.
+**Concurrency.** Reserving runs in one transaction that locks the requirement line, then the asset row
+(`SELECT … FOR UPDATE`), and only then checks and writes. The line lock keeps `covered` at or below the line's
+quantity; the asset lock keeps reservations at or below stock. Always line first, then asset: anything that
+takes both in the other order can deadlock against a reservation. The old assignment endpoint checks before
+its transaction and can over-book.
 
 **Substitutes.** These are the other items in the same category. They are not a separate table.
 - On a category line, the dropdown lists every item in the category and below it, with its free quantity.
@@ -161,6 +164,29 @@ Nested under the event in `api/src/routes/eventRequirements.js`. Every response 
 - Duplicate targets on one event are allowed (different notes, e.g. band vs MC), and so is any category level.
 - A referenced category or asset that doesn't exist is a 400, checked before the insert so the CHECK
   constraint and foreign keys never surface as raw database errors.
+
+## Reservations API
+
+Nested under the line in `api/src/routes/eventReservations.js`. One row per (line, asset), so the asset id
+names the reservation.
+
+| Method | Path | Body | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/events/:eventId/requirements/:requirementId/reservations` | – | 200 `{ data: [reservation] }` | 404 line |
+| PUT | `…/reservations/:assetId` | `{ quantity }` | 200 reservation + the line's `covered` | 400, 404, 409 |
+| DELETE | `…/reservations/:assetId` | – | 204 | 404 |
+
+- **PUT sets the count, it doesn't add to it.** A retried click converges instead of reserving twice.
+- **The line is locked with the same statement the requirements PUT uses**, so a reservation and a quantity
+  change on one line run one after the other. Then the asset row is locked (see Concurrency).
+- **The asset must fit the line** (400): in the category's subtree on a category line; on an asset line, that
+  asset or a substitute from its category's subtree.
+- **The line can't be over-covered** (409): what the line's other assets cover plus the new quantity must not
+  exceed the line's quantity.
+- **Stock** (409): the new quantity must not exceed the asset's free count plus what this row already holds.
+  Free is counted with this event's other lines included: two lines of one show can't hold the same unit.
+- **An event without a gear window can't reserve** (409).
+- **DELETE takes no lock.** Lowering `covered` can't break either check.
 
 ## Effect on existing code
 
