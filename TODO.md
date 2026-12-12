@@ -41,6 +41,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 
 - [x] `⚡ quick` **Warehouse notes persistence** — save notes on create/edit, preserve omitted notes, allow clearing, and reject non-text values
 - [ ] `🟡 medium` **Input validation on routes** — no validation on any API endpoint currently; should validate at system boundaries (user input, request bodies)
+- [ ] `🟡 medium` **Disable a user** — an active flag instead of delete (movements and requirements keep their author); the auth middleware rejects tokens of disabled users, closing audit 4.6 "No token revocation"
 - [x] `⚡ quick` **Login.jsx uses hardcoded `/auth/login`** — doesn't go through `config.js` / `api.js` like other endpoints *(fixed — `auth.js` uses `config.apiUrl`, Login.jsx delegates to `auth.js`)*
 
 ## Frontend
