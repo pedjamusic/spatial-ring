@@ -27,6 +27,8 @@ coverage/
 
 api/uploads/
 backups/
+# A Postgres data directory was once committed here (docs/AUDIT.md 4.2); never track database files.
+api/pgdata-backup/
 Dockerfile
 
 AGENTS.md
