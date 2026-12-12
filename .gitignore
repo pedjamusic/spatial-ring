@@ -29,6 +29,8 @@ api/uploads/
 backups/
 # A Postgres data directory was once committed here (docs/AUDIT.md 4.2); never track database files.
 api/pgdata-backup/
+# Database dumps hold user password hashes (docs/AUDIT.md 4.4). Root only: Prisma migrations are .sql too.
+/*.sql
 Dockerfile
 
 AGENTS.md
