@@ -24,19 +24,44 @@ function validateAuthInput(email, password) {
   return null
 }
 
+// People type their email with stray spaces and capitals. New emails are stored trimmed
+// and lowercased; lookups ignore case because older rows may still hold capitals.
+function normalizeEmail(email) {
+  return typeof email === 'string' ? email.trim().toLowerCase() : email
+}
+
+function findUserByEmail(email) {
+  return prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } })
+}
+
+// New accounts only: login keeps the old 4-character floor so existing short passwords still work.
+const MIN_NEW_PASSWORD_LENGTH = 8
+const MAX_NAME_LENGTH = 255
+
+function validateNewAccount(name, password) {
+  if (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME_LENGTH) {
+    return 'Invalid name'
+  }
+  if (password.length < MIN_NEW_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_NEW_PASSWORD_LENGTH} characters`
+  }
+  return null
+}
+
 // Only a logged-in user can add an account: every account has full access, so open
 // registration let anyone in (audit 4.1). The first user of an empty database comes
 // from the planned setup wizard (TODO.md "First-run setup wizard").
 router.post('/register', authenticateToken, async (req, res) => {
   try {
-    const { name, email, password } = req.body
+    const { name, password } = req.body
+    const email = normalizeEmail(req.body.email)
 
-    const validationError = validateAuthInput(email, password)
+    const validationError = validateAuthInput(email, password) || validateNewAccount(name, password)
     if (validationError) {
       return res.status(400).json({ error: validationError })
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } })
+    const existingUser = await findUserByEmail(email)
     if (existingUser) {
       return res.status(400).json({ error: 'Registration failed' })
     }
@@ -44,7 +69,7 @@ router.post('/register', authenticateToken, async (req, res) => {
     const saltRounds = parseInt(process.env.BCRYPT_COST || '12')
     const passwordHash = await bcrypt.hash(password, saltRounds)
     const user = await prisma.user.create({
-      data: { name, email, passwordHash }
+      data: { name: name.trim(), email, passwordHash }
     })
 
     res.status(201).json({
@@ -60,14 +85,15 @@ router.post('/register', authenticateToken, async (req, res) => {
 
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body
+    const { password } = req.body
+    const email = normalizeEmail(req.body.email)
 
     const validationError = validateAuthInput(email, password)
     if (validationError) {
       return res.status(400).json({ error: validationError })
     }
 
-    const user = await prisma.user.findUnique({ where: { email } })
+    const user = await findUserByEmail(email)
 
     if (!user) {
       // Run dummy bcrypt compare to prevent timing attacks
