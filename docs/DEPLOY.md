@@ -63,7 +63,7 @@ docker run --rm --env-file /path/to/runtime.env --entrypoint npm spatial-ring \
 
 Use the same database settings and Docker network as the application. This uses `prisma migrate deploy`; never use the development migration or reset commands against production. The Docker entrypoint does not automatically migrate the database.
 
-Mount a persistent volume at `/app/api/uploads` to retain uploaded photos when replacing the container. Supply database and JWT credentials at runtime; environment files, database backups, local uploads, and previously generated client/build output are excluded from the Docker context. Frontend runtime configuration exposes only `VITE_API_BASE_URL`; other environment variables are not published to the browser.
+Mount a persistent volume at `/app/api/uploads` to retain uploaded photos when replacing the container. The container runs as the unprivileged `node` user (uid 1000), so the volume must be writable by uid 1000. A new named volume takes that ownership automatically. A bind mount, or a volume created by an older image that ran as root, needs a one-time `chown -R 1000:1000 <volume path>` on the host before deploying; otherwise photo uploads and deletes fail with a permission error. Supply database and JWT credentials at runtime; environment files, database backups, local uploads, and previously generated client/build output are excluded from the Docker context. Frontend runtime configuration exposes only `VITE_API_BASE_URL`; other environment variables are not published to the browser.
 
 ### How It Works
 
@@ -128,6 +128,8 @@ The Docker container runs three processes managed by Supervisor:
 - **Nginx** (port 80) — Serves static frontend + reverse proxy to API
 - **Node.js API** (port 3000) — Express server with Prisma ORM
 - **Supervisor** — Process manager for both services
+
+All three run as the `node` user (uid 1000), not root. Nginx still binds port 80 because Docker 20.10+ allows unprivileged processes to bind low ports inside a container; a runtime without that default would need the port moved above 1024. At runtime that user can write only the uploads folder, nginx's pid/temp/log folders and `env-config.js`; the rest of the frontend and the API code are read-only to it.
 
 ### File Locations
 - Frontend: `/usr/share/nginx/html/`

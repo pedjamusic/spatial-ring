@@ -15,6 +15,8 @@ RUN npm ci
 COPY web/ ./web/
 WORKDIR /app/web
 RUN npm run build
+# Vite copies public/ with the build machine's file modes; nginx (unprivileged) must read every file.
+RUN chmod -R a+rX /app/web/dist
 
 # ==========================================
 # Stage 2: Build the Backend (API)
@@ -34,6 +36,8 @@ COPY api/ ./api/
 WORKDIR /app/api
 # 5. Generate Prisma Client (Critical for your API)
 RUN npx prisma generate
+# COPY keeps the build machine's file modes; owner-only files would be unreadable to the `node` user.
+RUN chmod -R a+rX /app/api
 
 # ==========================================
 # Stage 3: Final Production Image
@@ -64,7 +68,21 @@ COPY docker/supervisord.conf /etc/supervisord.conf
 # Entrypoint setup
 COPY docker/inject-env.mjs /docker/inject-env.mjs
 COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN chmod 755 /entrypoint.sh \
+    && chmod 644 /docker/inject-env.mjs /etc/nginx/http.d/default.conf /etc/supervisord.conf
+
+# --- Run as the unprivileged `node` user (uid 1000, from the base image) ---
+# Only what is written at runtime is handed over: nginx's pid/temp/log folders, the uploads folder
+# (a fresh named volume copies this ownership; an existing one must be chowned once, see docs/DEPLOY.md),
+# and the env-config.js file alone, so a compromised process can't rewrite the rest of the frontend.
+# Port 80 still works: Docker 20.10+ lets unprivileged processes bind low ports inside the container.
+# Alpine's nginx.conf sets `user nginx;`, which only applies to a root master; drop it to silence the warning.
+RUN sed -i '/^user /d' /etc/nginx/nginx.conf \
+    && mkdir -p /app/api/uploads/assets \
+    && touch /usr/share/nginx/html/env-config.js \
+    && chown -R node:node /run/nginx /var/lib/nginx /var/log/nginx /app/api/uploads \
+    && chown node:node /usr/share/nginx/html/env-config.js
+USER node
 
 # Environment
 ENV NODE_ENV=production
