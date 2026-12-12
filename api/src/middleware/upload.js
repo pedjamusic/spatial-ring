@@ -48,7 +48,8 @@ export const uploadAssetPhoto = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 2 * 1024 * 1024, // 2MB max file size (suitable for weak VM)
+    // 2MB max file size (suitable for weak VM). docker/nginx.conf's client_max_body_size must stay above this.
+    fileSize: 2 * 1024 * 1024,
   }
 }).single('photo'); // field name will be 'photo'
 
