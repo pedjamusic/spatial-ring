@@ -14,7 +14,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 - [x] `🟡 medium` **Window-aware availability** — overlap rule and category subtrees
 - [x] `🟢 easy` **Requirements API** — endpoints nested under the event, with input validation
 - [x] `🟡 medium` **Reservations API** — line and asset locked inside the transaction, so a line is never over-covered or over-booked
-- [ ] `🟡 medium` **Event page requirement lines** — status colours and a one-click substitute dropdown; replaces the asset assignment endpoints and the date-blind movement sums
+- [x] `🟡 medium` **Event page requirement lines** — status colours and a one-click substitute dropdown; replaces the asset assignment endpoints and the date-blind movement sums
 - [ ] `🟢 easy` **Auto-fill** — fill every line from available gear with one button
 - [ ] `🟡 medium` **Printable pull sheet** — grouped by storage visit order, then shelf
 - [ ] `🟢 easy` **Type-ahead item picker** — trigram matching for model numbers and abbreviations
@@ -31,6 +31,16 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 **Milestone 4 — AI requirement draft**
 - [ ] `🔴 large` **Draft requirements from the event description** — constrained to existing categories, grounded in kits, always a draft
 - [ ] `🔴 large` **Embedding match of free text to categories and assets** — see Search & AI Phase 2
+
+## Bugs
+
+Found while using or testing the app. Worst first; take them one at a time.
+
+- [ ] `⚡ quick` **A refused asset delete destroys the photo** — an asset with movements, requirements or reservations can't be deleted, but its photo file is already gone by then; delete the row first (audit 3.2)
+- [ ] `🟢 easy` **Reload or direct link lands on the dashboard** — `App.jsx` builds its routes after the config loads, and until then the catch-all redirects to `/admin`
+- [ ] `🟢 easy` **Dropdowns miss records** — form dropdowns load only the first 25 (audit 5.4), and the event page's location list only the first 100; load every page with `listAll()`
+- [ ] `🟢 easy` **Movements can be recorded under someone else's name** — the API takes `performedById` from the request instead of the login; the form's dates are dropped too (audit 3.5)
+- [ ] `⚡ quick` **Events: switching Month → Table logs an error** — "A table must have at least one Column with the isRowHeader prop"; React recovers, so nothing visible breaks; cause not traced yet
 
 ## Deployment
 

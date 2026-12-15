@@ -2,65 +2,18 @@ import express from 'express';
 import prisma from '../lib/prisma.js';
 import { uploadAssetPhoto, deletePhotoFile } from '../middleware/upload.js';
 import { paginateQuery, paginateResponse } from '../lib/pagination.js';
+import { freeQuantities } from '../lib/availability.js';
 
 const router = express.Router();
 
-function toQuantityMap(rows) {
-  return new Map(
-    rows.map((row) => [row.assetId, row._sum.quantity || 0]),
-  );
-}
-
-async function getQuantityMapByType(type, assetIds) {
-  if (!assetIds.length) return new Map();
-
-  const rows = await prisma.movement.groupBy({
-    by: ['assetId'],
-    where: {
-      type,
-      assetId: { in: assetIds },
-    },
-    _sum: { quantity: true },
-  });
-  return toQuantityMap(rows);
-}
-
-function getAvailabilityForAsset(asset, inUseMap, storedMap) {
-  const totalQuantity = asset.quantity || 0;
-  if (asset.status === 'Maintenance') {
-    return {
-      totalQuantity,
-      inUseQuantity: totalQuantity,
-      availableQuantity: 0,
-    };
-  }
-
-  const totalInUse = inUseMap.get(asset.id) || 0;
-  const totalStored = storedMap.get(asset.id) || 0;
-  const netInUse = Math.max(0, totalInUse - totalStored);
-  const inUseQuantity = Math.min(netInUse, totalQuantity);
-  const availableQuantity = Math.max(0, totalQuantity - inUseQuantity);
-
-  return {
-    totalQuantity,
-    inUseQuantity,
-    availableQuantity,
-  };
-}
-
+// "Free right now", counted from reservations: movements are history until milestone 3, so they
+// no longer feed availability. The window is this instant; with the half-open overlaps() rule it
+// matches events whose gear window contains now.
 async function addAvailability(assets) {
-  const assetIds = assets.map((asset) => asset.id);
-  if (!assetIds.length) return assets;
+  const now = new Date();
+  const free = await freeQuantities(prisma, assets.map((asset) => asset.id), { start: now, end: now });
 
-  const [inUseMap, storedMap] = await Promise.all([
-    getQuantityMapByType('InUse', assetIds),
-    getQuantityMapByType('Stored', assetIds),
-  ]);
-
-  return assets.map((asset) => ({
-    ...asset,
-    ...getAvailabilityForAsset(asset, inUseMap, storedMap),
-  }));
+  return assets.map((asset) => ({ ...asset, availableQuantity: free.get(asset.id) }));
 }
 
 // GET /api/assets
@@ -83,7 +36,8 @@ router.get('/', async (req, res) => {
         skip,
         take,
         include: { restingLocation: true, category: true },
-        orderBy: { name: 'asc' }
+        // id breaks ties: assets can share a name, and an unstable order could skip one between pages.
+        orderBy: [{ name: 'asc' }, { id: 'asc' }]
       }),
       prisma.asset.count({ where }),
     ]);

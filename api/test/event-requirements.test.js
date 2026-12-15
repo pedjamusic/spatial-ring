@@ -22,6 +22,16 @@ const BELOW_COVERED = RESERVED_TOTAL - 1;
 const RAISED_QUANTITY = 9;
 const NOTE = 'Stage left';
 const INVALID_QUANTITIES = [0, -1, 1.5, 'abc', null];
+const STOCK = 5;
+const OTHER_EVENT_HOLDS = 2;
+const SIBLING_LINE_HOLDS = 1;
+const THIS_LINE_HOLDS = 1;
+const LARGE_LINE_QUANTITY = 20;
+// June 2027, whole days at 00:00 UTC. Windows are [start, end + 1 day).
+const day = (n) => new Date(Date.UTC(2027, 5, n));
+const SHOW_DATES = { startsAt: day(10), endsAt: day(12) };
+const OVERLAPPING_DATES = { startsAt: day(11), endsAt: day(13) };
+const LATER_DATES = { startsAt: day(20), endsAt: day(21) };
 
 describe('Event requirements API', () => {
   let auth;
@@ -44,6 +54,8 @@ describe('Event requirements API', () => {
     });
     await prisma.event.deleteMany({ where: { id: { in: events } } });
     await prisma.asset.deleteMany({ where: { id: { in: assets } } });
+    // Children before parents.
+    await prisma.assetCategory.deleteMany({ where: { id: { in: categories }, parentId: { not: null } } });
     await prisma.assetCategory.deleteMany({ where: { id: { in: categories } } });
     for (const list of Object.values(created)) list.length = 0;
   });
@@ -51,20 +63,22 @@ describe('Event requirements API', () => {
   const unique = (prefix) => `${prefix} ${randomUUID()}`;
   const url = (eventId, id = '') => `/api/events/${eventId}/requirements${id ? `/${id}` : ''}`;
 
-  async function makeEvent() {
-    const event = await prisma.event.create({ data: { name: unique('Requirements event') } });
+  async function makeEvent(dates = {}) {
+    const event = await prisma.event.create({ data: { name: unique('Requirements event'), ...dates } });
     created.events.push(event.id);
     return event;
   }
 
-  async function makeAsset() {
-    const asset = await prisma.asset.create({ data: { name: unique('Req asset'), make: 'Shure', model: 'SM58' } });
+  async function makeAsset(data = {}) {
+    const asset = await prisma.asset.create({
+      data: { name: unique('Req asset'), make: 'Shure', model: 'SM58', ...data },
+    });
     created.assets.push(asset.id);
     return asset;
   }
 
-  async function makeCategory() {
-    const category = await prisma.assetCategory.create({ data: { name: unique('Req category') } });
+  async function makeCategory(parentId = null) {
+    const category = await prisma.assetCategory.create({ data: { name: unique('Req category'), parentId } });
     created.categories.push(category.id);
     return category;
   }
@@ -75,10 +89,10 @@ describe('Event requirements API', () => {
     return response;
   }
 
-  async function seedReservation(requirementId, assetId, quantity) {
+  async function seedReservation(requirementId, assetId, quantity, createdAt) {
     const user = await prisma.user.findUniqueOrThrow({ where: { email: TESTER_EMAIL } });
     const reservation = await prisma.reservation.create({
-      data: { requirementId, assetId, quantity, createdById: user.id },
+      data: { requirementId, assetId, quantity, createdById: user.id, createdAt },
     });
     created.reservations.push(reservation.id);
     return reservation;
@@ -396,6 +410,265 @@ describe('Event requirements API', () => {
 
       expect(response.status).toBe(HTTP_NOT_FOUND);
       expect(await prisma.eventRequirement.findUnique({ where: { id: line.body.id } })).not.toBeNull();
+    });
+  });
+
+  describe('reservations on the line', () => {
+    it('lists reservations oldest first with the asset summary, and reports hasGearWindow', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const older = await makeAsset({ name: unique('Older'), make: 'Shure', model: 'Beta 58', quantity: STOCK });
+      const newer = await makeAsset({ name: unique('Newer'), quantity: STOCK });
+      const category = await makeCategory();
+      const line = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+      // Seeded newest first, so only the ordering by createdAt can put them right.
+      await seedReservation(line.body.id, newer.id, RESERVED_SECOND, new Date(Date.UTC(2027, 0, 2)));
+      await seedReservation(line.body.id, older.id, RESERVED_FIRST, new Date(Date.UTC(2027, 0, 1)));
+
+      const response = await request(app).get(url(event.id)).set(auth);
+
+      expect(response.status).toBe(HTTP_OK);
+      expect(response.body.hasGearWindow).toBe(true);
+      expect(response.body.data[0].reservations).toEqual([
+        { assetId: older.id, quantity: RESERVED_FIRST, asset: { id: older.id, name: older.name, make: 'Shure', model: 'Beta 58' } },
+        { assetId: newer.id, quantity: RESERVED_SECOND, asset: { id: newer.id, name: newer.name, make: 'Shure', model: 'SM58' } },
+      ]);
+      expect(response.body.data[0].overbooked).toBe(false);
+    });
+
+    it('reports hasGearWindow false, and no overbooking, for an event without dates', async () => {
+      const event = await makeEvent();
+      const asset = await makeAsset({ quantity: 1 });
+      const category = await makeCategory();
+      const line = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+      await seedReservation(line.body.id, asset.id, RESERVED_TOTAL);
+
+      const response = await request(app).get(url(event.id)).set(auth);
+
+      expect(response.body.hasGearWindow).toBe(false);
+      expect(response.body.data[0]).toMatchObject({ covered: RESERVED_TOTAL, overbooked: false });
+    });
+
+    it('gives a new line empty reservations and overbooked false, and an updated line its reservations', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const asset = await makeAsset({ quantity: STOCK });
+      const category = await makeCategory();
+
+      const created = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+      expect(created.body).toMatchObject({ reservations: [], overbooked: false });
+
+      await seedReservation(created.body.id, asset.id, RESERVED_FIRST);
+      const updated = await request(app).put(url(event.id, created.body.id)).set(auth).send({ notes: NOTE });
+      expect(updated.body.reservations).toHaveLength(1);
+      expect(updated.body.reservations[0]).toMatchObject({ assetId: asset.id, quantity: RESERVED_FIRST });
+      expect(updated.body.overbooked).toBe(false);
+    });
+  });
+
+  describe('overbooked', () => {
+    // A dated event whose single line holds `held` units of a stock-5 asset.
+    async function holdingScene(held, dates = SHOW_DATES) {
+      const event = await makeEvent(dates);
+      const asset = await makeAsset({ quantity: STOCK });
+      const category = await makeCategory();
+      const line = await addLine(event.id, { categoryId: category.id, quantity: STOCK });
+      await seedReservation(line.body.id, asset.id, held);
+      return { event, asset, category, line: line.body };
+    }
+
+    const listed = async (eventId) => (await request(app).get(url(eventId)).set(auth)).body.data;
+
+    it('is false when what the event holds fits the stock', async () => {
+      const { event } = await holdingScene(STOCK);
+      expect((await listed(event.id))[0].overbooked).toBe(false);
+    });
+
+    it('is false when a non-overlapping event holds the gear', async () => {
+      const { event, asset, category } = await holdingScene(STOCK);
+      const later = await makeEvent(LATER_DATES);
+      const laterLine = await addLine(later.id, { categoryId: category.id, quantity: STOCK });
+      await seedReservation(laterLine.body.id, asset.id, STOCK);
+
+      expect((await listed(event.id))[0].overbooked).toBe(false);
+    });
+
+    it('turns true when the event is moved onto another event that holds the gear', async () => {
+      const { event, asset, category } = await holdingScene(MICS_NEEDED);
+      const later = await makeEvent(LATER_DATES);
+      const laterLine = await addLine(later.id, { categoryId: category.id, quantity: MICS_NEEDED });
+      await seedReservation(laterLine.body.id, asset.id, MICS_NEEDED);
+      expect((await listed(event.id))[0].overbooked).toBe(false);
+
+      const moved = await request(app)
+        .put(`/api/events/${event.id}`)
+        .set(auth)
+        .send({ startsAt: LATER_DATES.startsAt.toISOString(), endsAt: LATER_DATES.endsAt.toISOString() });
+      expect(moved.status).toBe(HTTP_OK);
+
+      expect((await listed(event.id))[0].overbooked).toBe(true);
+    });
+
+    it('turns true when the asset goes to Maintenance', async () => {
+      const { event, asset } = await holdingScene(RESERVED_FIRST);
+      await prisma.asset.update({ where: { id: asset.id }, data: { status: 'Maintenance' } });
+
+      expect((await listed(event.id))[0].overbooked).toBe(true);
+    });
+
+    it('is true on both lines when two lines of one event together exceed what is free', async () => {
+      const { event, asset, category, line } = await holdingScene(RESERVED_SECOND, OVERLAPPING_DATES);
+      const second = await addLine(event.id, { categoryId: category.id, quantity: STOCK });
+      await seedReservation(second.body.id, asset.id, RESERVED_SECOND);
+      // Another event takes 2 of 5 in the same window: 3 are free to this event, which holds 2 + 2.
+      const other = await makeEvent(SHOW_DATES);
+      const otherLine = await addLine(other.id, { categoryId: category.id, quantity: STOCK });
+      await seedReservation(otherLine.body.id, asset.id, OTHER_EVENT_HOLDS);
+
+      const lines = await listed(event.id);
+      expect(lines.map((l) => l.overbooked)).toEqual([true, true]);
+
+      // A single-line endpoint sums over the whole event too, not just its own line.
+      const updated = await request(app).put(url(event.id, line.id)).set(auth).send({ notes: NOTE });
+      expect(updated.body.overbooked).toBe(true);
+    });
+  });
+
+  describe('candidates', () => {
+    const candidatesUrl = (eventId, lineId) => `${url(eventId, lineId)}/candidates`;
+    const getCandidates = (eventId, lineId) => request(app).get(candidatesUrl(eventId, lineId)).set(auth);
+    const reserve = (eventId, lineId, assetId, quantity) =>
+      request(app).put(`${url(eventId, lineId)}/reservations/${assetId}`).set(auth).send({ quantity });
+
+    it('lists the assets of the category and its sub-categories, and no others', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const category = await makeCategory();
+      const child = await makeCategory(category.id);
+      const inCategory = await makeAsset({ categoryId: category.id });
+      const inChild = await makeAsset({ categoryId: child.id });
+      const elsewhere = await makeCategory();
+      await makeAsset({ categoryId: elsewhere.id });
+      await makeAsset();
+      const line = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+
+      const response = await getCandidates(event.id, line.body.id);
+
+      expect(response.status).toBe(HTTP_OK);
+      expect(response.body.data.map((a) => a.id).sort()).toEqual([inCategory.id, inChild.id].sort());
+      expect(response.body.data[0]).toEqual({
+        id: expect.any(String), name: expect.any(String), make: 'Shure', model: 'SM58', free: 1, reserved: 0,
+      });
+    });
+
+    it('puts the requested asset first on an asset line, then substitutes by free, name and id', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const category = await makeCategory();
+      // Wanted has nothing free (all held by an overlapping event) and still comes first.
+      const wanted = await makeAsset({ categoryId: category.id, name: unique('Z wanted'), quantity: STOCK });
+      const mostFree = await makeAsset({ categoryId: category.id, name: unique('B most'), quantity: STOCK });
+      const alsoMost = await makeAsset({ categoryId: category.id, name: unique('A most'), quantity: STOCK });
+      const lessFree = await makeAsset({ categoryId: category.id, name: unique('A less'), quantity: OTHER_EVENT_HOLDS });
+      const sameName = unique('Same name');
+      const twinOne = await makeAsset({ categoryId: category.id, name: sameName, quantity: 1 });
+      const twinTwo = await makeAsset({ categoryId: category.id, name: sameName, quantity: 1 });
+      const other = await makeEvent(OVERLAPPING_DATES);
+      const otherLine = await addLine(other.id, { categoryId: category.id, quantity: STOCK });
+      await seedReservation(otherLine.body.id, wanted.id, STOCK);
+      const line = await addLine(event.id, { assetId: wanted.id, quantity: MICS_NEEDED });
+
+      const response = await getCandidates(event.id, line.body.id);
+
+      const twins = [twinOne.id, twinTwo.id].sort((a, b) => a.localeCompare(b));
+      expect(response.body.data.map((a) => a.id)).toEqual([wanted.id, alsoMost.id, mostFree.id, lessFree.id, ...twins]);
+      expect(response.body.data[0]).toMatchObject({ id: wanted.id, free: 0 });
+    });
+
+    it('lists only that asset when an asset line has an asset without a category', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const wanted = await makeAsset();
+      await makeAsset();
+      const line = await addLine(event.id, { assetId: wanted.id, quantity: MICS_NEEDED });
+
+      const response = await getCandidates(event.id, line.body.id);
+
+      expect(response.body.data.map((a) => a.id)).toEqual([wanted.id]);
+    });
+
+    it('counts an overlapping event and this event\'s other line as taken, and reports what this line holds', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const category = await makeCategory();
+      const asset = await makeAsset({ categoryId: category.id, quantity: STOCK });
+      const untouched = await makeAsset({ categoryId: category.id, quantity: STOCK });
+      const line = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+      const sibling = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+      const other = await makeEvent(OVERLAPPING_DATES);
+      const otherLine = await addLine(other.id, { categoryId: category.id, quantity: STOCK });
+      await seedReservation(otherLine.body.id, asset.id, OTHER_EVENT_HOLDS);
+      await seedReservation(sibling.body.id, asset.id, SIBLING_LINE_HOLDS);
+      await seedReservation(line.body.id, asset.id, THIS_LINE_HOLDS);
+
+      const response = await getCandidates(event.id, line.body.id);
+
+      const byId = Object.fromEntries(response.body.data.map((a) => [a.id, a]));
+      expect(byId[asset.id]).toMatchObject({
+        free: STOCK - OTHER_EVENT_HOLDS - SIBLING_LINE_HOLDS - THIS_LINE_HOLDS,
+        reserved: THIS_LINE_HOLDS,
+      });
+      expect(byId[untouched.id]).toMatchObject({ free: STOCK, reserved: 0 });
+    });
+
+    it('includes assets with nothing free', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const category = await makeCategory();
+      const broken = await makeAsset({ categoryId: category.id, status: 'Maintenance' });
+      const line = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+
+      const response = await getCandidates(event.id, line.body.id);
+
+      expect(response.body.data).toEqual([expect.objectContaining({ id: broken.id, free: 0, reserved: 0 })]);
+    });
+
+    it('answers 404 for a line under another event', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const other = await makeEvent(SHOW_DATES);
+      const category = await makeCategory();
+      const line = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+
+      const response = await getCandidates(other.id, line.body.id);
+
+      expect(response.status).toBe(HTTP_NOT_FOUND);
+      expect(response.body.error).toBe('Requirement not found');
+    });
+
+    it('answers 409 when the event has no dates', async () => {
+      const event = await makeEvent();
+      const category = await makeCategory();
+      const line = await addLine(event.id, { categoryId: category.id, quantity: MICS_NEEDED });
+
+      const response = await getCandidates(event.id, line.body.id);
+
+      expect(response.status).toBe(HTTP_CONFLICT);
+      expect(response.body.error).toBe('Give the event dates before reserving gear');
+    });
+
+    it('agrees with the reservations PUT: reserved + free is accepted and one more is a 409', async () => {
+      const event = await makeEvent(SHOW_DATES);
+      const category = await makeCategory();
+      const asset = await makeAsset({ categoryId: category.id, quantity: STOCK });
+      // A line quantity far above the stock, so stock is the only limit.
+      const line = await addLine(event.id, { categoryId: category.id, quantity: LARGE_LINE_QUANTITY });
+      const sibling = await addLine(event.id, { categoryId: category.id, quantity: LARGE_LINE_QUANTITY });
+      const other = await makeEvent(OVERLAPPING_DATES);
+      const otherLine = await addLine(other.id, { categoryId: category.id, quantity: LARGE_LINE_QUANTITY });
+      await seedReservation(otherLine.body.id, asset.id, OTHER_EVENT_HOLDS);
+      await seedReservation(sibling.body.id, asset.id, SIBLING_LINE_HOLDS);
+      await seedReservation(line.body.id, asset.id, THIS_LINE_HOLDS);
+
+      const [candidate] = (await getCandidates(event.id, line.body.id)).body.data;
+      const allowed = candidate.reserved + candidate.free;
+
+      expect((await reserve(event.id, line.body.id, asset.id, allowed + 1)).status).toBe(HTTP_CONFLICT);
+      expect((await reserve(event.id, line.body.id, asset.id, allowed)).status).toBe(HTTP_OK);
+      const after = (await getCandidates(event.id, line.body.id)).body.data[0];
+      expect(after).toMatchObject({ free: 0, reserved: allowed });
     });
   });
 });

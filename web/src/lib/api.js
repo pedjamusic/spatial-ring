@@ -50,10 +50,24 @@ function buildQuery(params) {
   return '?' + new URLSearchParams(entries).toString();
 }
 
+// The API caps a page at 100 rows (api/src/lib/pagination.js).
+const MAX_PAGE_SIZE = 100;
+
 export const resource = (name) => ({
   list: (params, { signal } = {}) => {
     const query = params ? buildQuery(params) : '';
     return makeRequest(`/${name}${query}`, { signal });
+  },
+  // Every row, for dropdowns: page 1 reports how many more pages there are.
+  listAll: async (params = {}, { signal } = {}) => {
+    const page = (n) =>
+      makeRequest(`/${name}${buildQuery({ ...params, page: n, limit: MAX_PAGE_SIZE })}`, { signal });
+    const first = await page(1);
+    const totalPages = first.meta?.totalPages ?? 1;
+    const rest = await Promise.all(
+      Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) => page(i + 2)),
+    );
+    return [first, ...rest].flatMap((result) => result.data);
   },
   get: (id, { signal } = {}) => makeRequest(`/${name}/${id}`, { signal }),
   create: (data) =>

@@ -4,8 +4,8 @@ import { FieldError } from '../lib/fields.js';
 import { requiredQuantity, sumQuantities } from '../lib/coverage.js';
 import { lockAsset, lockRequirementLine } from '../lib/requirementLock.js';
 import { freeQuantities } from '../lib/availability.js';
-import { gearWindow } from '../lib/gearWindow.js';
-import { subtreeIds } from '../lib/categoryTree.js';
+import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
+import { fittingAssetsWhere } from '../lib/assetFit.js';
 
 // Mounted at /events/:eventId/requirements/:requirementId/reservations, so both ids arrive in req.params.
 const router = express.Router({ mergeParams: true });
@@ -19,7 +19,6 @@ const REQUIREMENT_NOT_FOUND = 'Requirement not found';
 const RESERVATION_NOT_FOUND = 'Reservation not found';
 const ASSET_NOT_FOUND = 'Asset not found';
 const ASSET_DOES_NOT_FIT = 'That asset does not fit this requirement';
-const NO_GEAR_WINDOW = 'Give the event dates before reserving gear';
 
 const RESERVATION_SELECT = {
   id: true,
@@ -41,15 +40,6 @@ function parseOrReject(res, body) {
     res.status(HTTP_BAD_REQUEST).json({ error: error.message });
     return null;
   }
-}
-
-// Category line: any asset in the category's subtree. Asset line: that asset, or a substitute from
-// the subtree of its category (a substitute is the planner's choice, never automatic).
-function assetFitsLine(line, asset, categories) {
-  const targetCategoryId = line.categoryId ?? line.asset?.categoryId ?? null;
-  if (line.assetId !== null && line.assetId === asset.id) return true;
-  if (targetCategoryId === null || asset.categoryId === null) return false;
-  return subtreeIds(categories, targetCategoryId).has(asset.categoryId);
 }
 
 // GET /api/events/:eventId/requirements/:requirementId/reservations
@@ -87,19 +77,22 @@ router.put('/:assetId', async (req, res) => {
         assetId: true,
         quantity: true,
         asset: { select: { categoryId: true } },
-        event: { select: { startsAt: true, endsAt: true, gearOutAt: true, gearBackAt: true } },
+        event: { select: GEAR_WINDOW_SELECT },
         reservations: { select: { assetId: true, quantity: true } },
       },
     });
 
     if (!(await lockAsset(tx, assetId))) return { status: HTTP_BAD_REQUEST, error: ASSET_NOT_FOUND };
-    const asset = await tx.asset.findUniqueOrThrow({ where: { id: assetId }, select: { id: true, categoryId: true } });
 
     const window = gearWindow(line.event);
     if (window === null) return { status: HTTP_CONFLICT, error: NO_GEAR_WINDOW };
 
     const categories = await tx.assetCategory.findMany({ select: { id: true, parentId: true } });
-    if (!assetFitsLine(line, asset, categories)) return { status: HTTP_BAD_REQUEST, error: ASSET_DOES_NOT_FIT };
+    const fits = await tx.asset.findFirst({
+      where: { AND: [{ id: assetId }, fittingAssetsWhere(line, categories)] },
+      select: { id: true },
+    });
+    if (!fits) return { status: HTTP_BAD_REQUEST, error: ASSET_DOES_NOT_FIT };
 
     const others = line.reservations.filter((r) => r.assetId !== assetId);
     const stillShort = line.quantity - sumQuantities(others);

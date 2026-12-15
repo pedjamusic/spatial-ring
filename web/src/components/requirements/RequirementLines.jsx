@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import LoadingSpinner from "../LoadingSpinner";
+import { toast } from "../../lib/toast";
+import { requirementsApi } from "./requirementsApi";
+import AddRequirementForm from "./AddRequirementForm";
+import RequirementLine from "./RequirementLine";
+import { focusRing, secondaryButton } from "./styles";
+
+const LOAD_STATUS = { LOADING: "loading", READY: "ready", ERROR: "error" };
+
+export default function RequirementLines({ eventId }) {
+  const [lines, setLines] = useState([]);
+  const [hasGearWindow, setHasGearWindow] = useState(false);
+  const [status, setStatus] = useState(LOAD_STATUS.LOADING);
+  const controllerRef = useRef(null);
+  const headingRef = useRef(null);
+
+  // Resolves when the request settles. A newer load aborts the older one, so a slow earlier
+  // response can never overwrite fresher lines. After the first load a failed refresh keeps the
+  // list on screen and only toasts.
+  const load = useCallback(async () => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    try {
+      const result = await requirementsApi.list(eventId, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setLines(result.data);
+      setHasGearWindow(Boolean(result.hasGearWindow));
+      setStatus(LOAD_STATUS.READY);
+    } catch (err) {
+      if (controller.signal.aborted || err.name === "AbortError") return;
+      toast.error(err.message || "Failed to load requirements");
+      setStatus((current) => (current === LOAD_STATUS.READY ? current : LOAD_STATUS.ERROR));
+    }
+  }, [eventId]);
+
+  useEffect(() => {
+    (async () => {
+      await load();
+    })();
+    return () => controllerRef.current?.abort();
+  }, [load]);
+
+  const retry = () => {
+    setStatus(LOAD_STATUS.LOADING);
+    load();
+  };
+
+  const focusHeading = () => headingRef.current?.focus();
+
+  return (
+    <section className="not-dark:shadow rounded-xl border border-gray-300 bg-white p-6 dark:border-neutral-700/50 dark:bg-neutral-800/50">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className={`mb-4 text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-neutral-400 ${focusRing}`}
+      >
+        Requirements
+      </h2>
+
+      {status === LOAD_STATUS.LOADING && <LoadingSpinner label="Loading requirements..." />}
+
+      {status === LOAD_STATUS.ERROR && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-red-300 bg-red-100 px-4 py-3 text-sm text-red-700">
+          <span>Could not load the requirements.</span>
+          <button type="button" onClick={retry} className={secondaryButton}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {status === LOAD_STATUS.READY && (
+        <>
+          {!hasGearWindow && (
+            <p className="mb-4 text-sm text-gray-600 dark:text-neutral-300">
+              Give this event start and end dates to reserve gear.
+            </p>
+          )}
+          <AddRequirementForm eventId={eventId} onAdded={load} />
+          {lines.length === 0 ? (
+            <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
+              Nothing on the list yet. Add what you need, then reserve the actual gear on each line.
+            </div>
+          ) : (
+            <ul className="grid gap-3">
+              {lines.map((line) => (
+                <RequirementLine
+                  key={line.id}
+                  eventId={eventId}
+                  line={line}
+                  hasGearWindow={hasGearWindow}
+                  onChanged={load}
+                  onDeleted={focusHeading}
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

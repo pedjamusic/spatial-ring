@@ -1,3 +1,9 @@
+// Shared by the reservation and requirement routes: both answer 409 with this message.
+export const NO_GEAR_WINDOW = 'Give the event dates before reserving gear';
+
+// Every field gearWindow() reads. A field missing from a select would silently read as "not set".
+export const GEAR_WINDOW_SELECT = { startsAt: true, endsAt: true, gearOutAt: true, gearBackAt: true };
+
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 // Explicit gear times are exact instants. Show dates are whole days: a date-only

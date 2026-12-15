@@ -1,4 +1,4 @@
-import { gearWindow, overlaps } from './gearWindow.js';
+import { GEAR_WINDOW_SELECT, gearWindow, overlaps } from './gearWindow.js';
 
 // db is the prisma client or a transaction client (a later step calls this inside a transaction
 // with the asset rows locked), so this file never imports prisma itself.
@@ -20,7 +20,7 @@ export async function freeQuantities(db, assetIds, window, excludeEventId) {
         assetId: true,
         quantity: true,
         requirement: {
-          select: { event: { select: { startsAt: true, endsAt: true, gearOutAt: true, gearBackAt: true } } },
+          select: { event: { select: GEAR_WINDOW_SELECT } },
         },
       },
     }),

@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { PageHeader } from "../components/layout/PageHeader";
 import { H1 } from "../components/typography/H1";
 import LoadingSpinner from "../components/LoadingSpinner";
+import RequirementLines from "../components/requirements/RequirementLines";
 import { authFetch, resource } from "../lib/api";
 import { toast } from "../lib/toast";
 
@@ -47,8 +48,6 @@ export default function EventViewPage() {
   const eventsApi = useMemo(() => resource("events"), []);
 
   const [event, setEvent] = useState(null);
-  const [assignments, setAssignments] = useState([]);
-  const [availableAssets, setAvailableAssets] = useState([]);
   const [eventLocations, setEventLocations] = useState([]);
   const [requestState, setRequestState] = useState(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -68,19 +67,11 @@ export default function EventViewPage() {
     notes: "",
   });
 
-  const [assetId, setAssetId] = useState("");
-  const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
   const returnTo =
     typeof location.state?.returnTo === "string" &&
     location.state.returnTo.startsWith("/admin")
       ? location.state.returnTo
       : "/admin/events";
-
-  const selectedAsset = availableAssets.find((asset) => asset.id === assetId);
-  const parsedQuantity = Number(quantity);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,17 +79,12 @@ export default function EventViewPage() {
     const { id: eventId } = JSON.parse(requestContext);
     (async () => {
       try {
-        const [eventData, assignmentData, assignableData, locationsData] =
-          await Promise.all([
-            eventsApi.get(eventId, { signal }),
-            authFetch(`events/${eventId}/assignments`, { signal }),
-            authFetch(`events/${eventId}/assignable-assets`, { signal }),
-            authFetch("eventLocations?limit=200", { signal }),
-          ]);
+        const [eventData, locationsData] = await Promise.all([
+          eventsApi.get(eventId, { signal }),
+          authFetch("eventLocations?limit=200", { signal }),
+        ]);
         if (signal.aborted) return;
         setEvent(eventData);
-        setAssignments(assignmentData.data || []);
-        setAvailableAssets(assignableData.data || []);
         setEventLocations(locationsData.data || []);
         setDetailsForm({
           name: eventData.name || "",
@@ -117,36 +103,6 @@ export default function EventViewPage() {
     })();
     return () => controller.abort();
   }, [eventsApi, requestContext]);
-
-  const handleAssignAsset = async (e) => {
-    e.preventDefault();
-    if (!assetId) {
-      toast.warning("Select an asset to assign.");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await authFetch(`events/${id}/assignments`, {
-        method: "POST",
-        body: JSON.stringify({
-          assetId,
-          quantity: Number(quantity),
-          notes: notes || null,
-        }),
-      });
-
-      toast.success("Asset assigned to event.");
-      setAssetId("");
-      setQuantity(1);
-      setNotes("");
-      setRefreshVersion((version) => version + 1);
-    } catch (err) {
-      toast.error(err.message || "Failed to assign asset");
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleDetailsChange = (field, value) => {
     setDetailsForm((prev) => ({ ...prev, [field]: value }));
@@ -385,115 +341,7 @@ export default function EventViewPage() {
         </div>
       </section>
 
-      <section className="not-dark:shadow rounded-xl border border-gray-300 bg-white p-6 dark:border-neutral-700/50 dark:bg-neutral-800/50">
-        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-neutral-400">
-          Assets Used
-        </h2>
-
-        <form
-          onSubmit={handleAssignAsset}
-          className="mb-6 grid gap-3 lg:grid-cols-4"
-        >
-          <label className="block text-sm text-gray-700 lg:col-span-2 dark:text-neutral-200">
-            Asset
-            <select
-              value={assetId}
-              onChange={(e) => {
-                setAssetId(e.target.value);
-                setQuantity(1);
-              }}
-              className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-0 focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-            >
-              <option value="">Select an asset</option>
-              {availableAssets.map((asset) => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.name}
-                  {asset.category?.name ? ` (${asset.category.name})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block text-sm text-gray-700 dark:text-neutral-200">
-            Quantity
-            <input
-              type="number"
-              min={1}
-              max={selectedAsset?.availableQuantity || undefined}
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-0 focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-            />
-          </label>
-
-          <button
-            type="submit"
-            disabled={
-              submitting ||
-              !availableAssets.length ||
-              !selectedAsset ||
-              !Number.isInteger(parsedQuantity) ||
-              parsedQuantity <= 0 ||
-              parsedQuantity > selectedAsset.availableQuantity
-            }
-            className="shadow-glow inline-flex items-center justify-center self-end rounded-xl border border-blue-600 bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-blue-600/50 hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? "Assigning..." : "Assign Asset"}
-          </button>
-
-          <label className="block text-sm text-gray-700 lg:col-span-4 dark:text-neutral-200">
-            Notes
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional assignment notes"
-              className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-0 focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-            />
-          </label>
-        </form>
-
-        {!assignments.length ? (
-          <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
-            No assets are currently assigned to this event.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full divide-y divide-gray-200 text-left text-sm dark:divide-neutral-700">
-              <thead>
-                <tr className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-400">
-                  <th className="py-2 pr-3">Asset</th>
-                  <th className="py-2 pr-3">Category</th>
-                  <th className="py-2 pr-3">Assigned Qty</th>
-                  <th className="py-2 pr-3">Last Assigned</th>
-                  <th className="py-2 pr-3">By</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-neutral-700">
-                {assignments.map((assignment) => (
-                  <tr key={assignment.assetId}>
-                    <td className="py-2 pr-3 text-gray-900 dark:text-gray-100">
-                      {assignment.asset?.name || "Unknown"}
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700 dark:text-neutral-300">
-                      {assignment.asset?.category?.name || "Uncategorized"}
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700 dark:text-neutral-300">
-                      {assignment.assignedQuantity}
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700 dark:text-neutral-300">
-                      {formatDateTime(assignment.lastAssignedAt)}
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700 dark:text-neutral-300">
-                      {assignment.lastAssignedBy?.name || "Unknown"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <RequirementLines eventId={event.id} />
     </div>
   );
 }

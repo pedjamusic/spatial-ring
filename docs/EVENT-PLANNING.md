@@ -1,6 +1,7 @@
 # Event Planning — Design
 
-Status: **proposed, not implemented** (agreed 2026-12-06). Roadmap and progress live in
+Status: **partly built** (agreed 2026-12-06). Requirements, reservations and the event page are in; auto-fill,
+the pull sheet and milestones 2 to 4 are not. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -122,13 +123,16 @@ peak-concurrency can replace it later behind the same function. Milestone 3 adds
 gear checked out and not returned, so overdue gear blocks later events.
 
 **Line status.** covered = Σ its reservations. Green when covered = quantity, amber when partly covered,
-red when nothing is covered, or when a date change has pushed reservations past availability.
+red when nothing is covered, or when a date change has pushed reservations past availability (overbooked).
+
+**"Free right now"** on the asset list is the same calculation for this instant. An event whose dates were
+removed still holds its reservations and blocks every window, so its gear shows as unavailable until it gets
+dates or the reservations are removed.
 
 **Concurrency.** Reserving runs in one transaction that locks the requirement line, then the asset row
 (`SELECT … FOR UPDATE`), and only then checks and writes. The line lock keeps `covered` at or below the line's
 quantity; the asset lock keeps reservations at or below stock. Always line first, then asset: anything that
-takes both in the other order can deadlock against a reservation. The old assignment endpoint checks before
-its transaction and can over-book.
+takes both in the other order can deadlock against a reservation.
 
 **Substitutes.** These are the other items in the same category. They are not a separate table.
 - On a category line, the dropdown lists every item in the category and below it, with its free quantity.
@@ -148,11 +152,14 @@ group. Unfilled lines are listed at the end as "source / hire". Location means t
 ## Requirements API
 
 Nested under the event in `api/src/routes/eventRequirements.js`. Every response line carries `covered`
-(Σ its reservations); the line's colour is computed by the event page once reservations exist.
+(Σ its reservations), `reservations` (asset and quantity, oldest first) and `overbooked`. The event page turns
+these into the line's colour. It calls a category line "Any item of a kind" and an asset line "One specific
+item", because "category" read as adding the whole category to the event.
 
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
-| GET | `/api/events/:eventId/requirements` | – | 200 `{ data: [line] }`, oldest first | 404 event |
+| GET | `/api/events/:eventId/requirements` | – | 200 `{ data: [line], hasGearWindow }`, oldest first | 404 event |
+| GET | `…/requirements/:id/candidates` | – | 200 `{ data: [{ id, name, make, model, free, reserved }] }` | 404, 409 no gear window |
 | POST | `…/requirements` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 event |
 | PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
 | DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
@@ -160,6 +167,11 @@ Nested under the event in `api/src/routes/eventRequirements.js`. Every response 
 - **The target can't be changed.** A PUT with `categoryId` or `assetId` is a 400: reservations fill that
   target, so switching it would leave them filling the wrong need. Delete the line and add a new one.
 - **Quantity can't drop below `covered`** (409): unreserve first.
+- **`overbooked` is judged per event, not per line:** the event's lines share the same units, so it compares
+  everything the event holds of an asset with what is free without this event.
+- **Candidates are every asset that fits the line**, the requested asset first, then the most free. Assets with
+  none free are included so the dropdown can show them disabled. `free` is how many more can be reserved;
+  `reserved` is what this line already holds. The fit rule is shared with the reservations PUT (`lib/assetFit.js`).
 - **Quantity isn't capped at stock.** A shortfall is a real state, shown as "source / hire".
 - Duplicate targets on one event are allowed (different notes, e.g. band vs MC), and so is any category level.
 - A referenced category or asset that doesn't exist is a 400, checked before the insert so the CHECK
@@ -190,10 +202,10 @@ names the reservation.
 
 ## Effect on existing code
 
-- The event "assign asset" flow becomes "reserve". It stops writing `InUse` movements and stops setting
-  `Asset.status`.
-- Existing `InUse` movements stay as history and are not converted. `Movement` is left alone until
-  milestone 3, which adds check-out and return.
+- "Reserve" replaced the event "assign asset" flow and its three endpoints. Nothing writes `InUse` movements or
+  sets `Asset.status` from an event any more, and availability no longer sums movements.
+- Existing `InUse` movements stay as history and are not converted, so they don't show on the event page.
+  `Movement` is left alone until milestone 3, which adds check-out and return.
 - Requirements and reservations are edited from the event page through dedicated endpoints that validate.
   They get no generic CRUD routes and are hidden from the sidebar in `ui-configs.json`.
 - `Asset.status` is a manual flag; only `Maintenance` affects availability.

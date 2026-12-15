@@ -1,0 +1,36 @@
+// Pure rules for one requirement line, kept out of the components so they can be tested without a DOM.
+// Status order follows docs/EVENT-PLANNING.md ("Line status").
+
+export const MIN_QUANTITY = 1;
+
+// The typed text as a number, or null when it isn't a whole number of at least min.
+export function parseQuantity(text, min = MIN_QUANTITY) {
+  const quantity = Number(text);
+  return Number.isInteger(quantity) && quantity >= min ? quantity : null;
+}
+
+export function stillShort(line) {
+  return Math.max(0, line.quantity - line.covered);
+}
+
+export function lineStatus(line, hasGearWindow) {
+  if (line.covered === 0) return { label: "Nothing reserved", variant: "red" };
+  if (!hasGearWindow) return { label: "No dates", variant: "red" };
+  if (line.overbooked) return { label: "Overbooked", variant: "red" };
+  if (line.covered < line.quantity) return { label: "Partly covered", variant: "yellow" };
+  return { label: "Covered", variant: "green" };
+}
+
+// The reservation endpoint SETS the count for an asset, so what the line already holds must be included.
+export function quantityToSet(line, candidate) {
+  return candidate.reserved + Math.min(stillShort(line), candidate.free);
+}
+
+export function assetLabel(asset) {
+  const detail = [asset.make, asset.model].filter(Boolean).join(" ");
+  return detail ? `${asset.name} (${detail})` : asset.name;
+}
+
+export function lineTargetName(line) {
+  return line.asset ? assetLabel(line.asset) : (line.category?.name ?? "Unknown");
+}
