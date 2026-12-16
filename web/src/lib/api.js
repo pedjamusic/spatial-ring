@@ -5,7 +5,8 @@ const BASE_URL = config.apiUrl ? `${config.apiUrl}/api` : "/api";
 async function handleResponse(response) {
   if (response.status === 401) {
     localStorage.removeItem("token");
-    window.location.href = "/login";
+    // With the token gone, RequireAuth redirects to /login and remembers the full address to return to.
+    window.location.reload();
     throw new Error("Unauthorized");
   }
 

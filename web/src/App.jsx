@@ -16,9 +16,10 @@ import EventViewPage from "./pages/EventViewPage";
 import { useCrudResources } from "./components/sidebar/useCrudResources";
 
 import { AppToastRegion } from "./components/ui/Toast";
+import { toast } from "./lib/toast";
 
 export default function App() {
-  const { resources, loading } = useCrudResources();
+  const { resources, loading, error } = useCrudResources();
   const [uiConfigs, setUiConfigs] = useState({});
   const [configsLoaded, setConfigsLoaded] = useState(false);
 
@@ -38,6 +39,11 @@ export default function App() {
       }
     })();
   }, []);
+
+  // Shown here, not in the hook: several components use the hook and each would show its own toast.
+  useEffect(() => {
+    if (error) toast.error("Couldn't load the app's sections. Reload the page to try again.");
+  }, [error]);
 
   // Shared props builder for resource pages
   const propsFor = (r) => ({
