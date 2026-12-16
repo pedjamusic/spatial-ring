@@ -37,7 +37,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 Found while using or testing the app. Worst first; take them one at a time.
 
 - [x] `⚡ quick` **A refused asset delete destroys the photo** — an asset with movements, requirements or reservations can't be deleted, but its photo file is already gone by then; delete the row first (audit 3.2)
-- [ ] `🟢 easy` **Reload or direct link lands on the dashboard** — `App.jsx` builds its routes after the config loads, and until then the catch-all redirects to `/admin`
+- [x] `🟢 easy` **Reload or direct link lands on the dashboard** — `App.jsx` builds its routes after the config loads, and until then the catch-all redirects to `/admin`
 - [ ] `🟢 easy` **Dropdowns miss records** — form dropdowns load only the first 25 (audit 5.4), and the event page's location list only the first 100; load every page with `listAll()`
 - [ ] `🟢 easy` **Movements can be recorded under someone else's name** — the API takes `performedById` from the request instead of the login; the form's dates are dropped too (audit 3.5)
 - [ ] `⚡ quick` **Events: switching Month → Table logs an error** — "A table must have at least one Column with the isRowHeader prop"; React recovers, so nothing visible breaks; cause not traced yet

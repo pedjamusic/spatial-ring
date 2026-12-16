@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 
 import RequireAuth from "./components/RequireAuth";
+import LoadingSpinner from "./components/LoadingSpinner";
 
 import { DashboardLayout } from "./layouts/DashboardLayout";
 
@@ -46,6 +47,8 @@ export default function App() {
     titles: { singular: r.singular || r.title, plural: r.title },
   });
 
+  const routesReady = !loading && configsLoaded;
+
   return (
     <>
       <BrowserRouter>
@@ -63,8 +66,9 @@ export default function App() {
             }
           >
             <Route index element={<AdminHome />} />
-            {!loading &&
-              configsLoaded &&
+            {/* Until the resource routes exist, the catch-all below would redirect a reload or direct link to the dashboard. */}
+            {!routesReady && <Route path="*" element={<LoadingSpinner />} />}
+            {routesReady &&
               resources.map((r) => (
                 <Route key={r.path} path={r.path}>
                   <Route
