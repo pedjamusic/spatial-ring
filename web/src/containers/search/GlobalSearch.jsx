@@ -6,139 +6,93 @@ import { toast } from "@/lib/toast";
 
 const MIN_SEARCH_LENGTH = 3;
 const RESULTS_PER_CATEGORY = 5;
+const SEARCH_DEBOUNCE_MS = 400;
+
+const toResults = ([assets, categories, warehouses, events, locations]) => [
+  ...assets.map((a) => ({
+    id: `asset-${a.id}`,
+    label: a.name || `Asset #${a.id}`,
+    model: "Asset",
+    href: `/admin/assets/${a.id}/edit`,
+  })),
+  ...categories.map((c) => ({
+    id: `category-${c.id}`,
+    label: c.name || `Category #${c.id}`,
+    model: "Category",
+    href: `/admin/assetCategories/${c.id}/edit`,
+  })),
+  ...warehouses.map((w) => ({
+    id: `warehouse-${w.id}`,
+    label: w.name || `Warehouse #${w.id}`,
+    model: "Warehouse",
+    href: `/admin/warehouses/${w.id}/edit`,
+  })),
+  ...events.map((e) => ({
+    id: `event-${e.id}`,
+    label: e.name || `Event #${e.id}`,
+    model: "Event",
+    href: `/admin/events/${e.id}`,
+  })),
+  ...locations.map((l) => ({
+    id: `location-${l.id}`,
+    label: l.name || `Location #${l.id}`,
+    model: "Location",
+    href: `/admin/eventLocations/${l.id}/edit`,
+  })),
+];
 
 export function GlobalSearchContainer() {
   const [query, setQuery] = useState("");
-  const debouncedQuery = useDebouncedValue(query, 400);
+  // The API treats a blank `search` as "no filter", so only trimmed terms are sent.
+  const term = query.trim();
+  const debouncedTerm = useDebouncedValue(term, SEARCH_DEBOUNCE_MS);
 
-  const [allData, setAllData] = useState({
-    assets: [],
-    categories: [],
-    warehouses: [],
-    events: [],
-    locations: [],
-  });
-  const [loading, setLoading] = useState(false);
-  const [dataLoaded, setDataLoaded] = useState(false);
+  // Results are stored with the term they belong to, so an older answer is never
+  // shown under a newer query.
+  const [found, setFound] = useState({ term: "", results: [] });
 
   useEffect(() => {
-    let active = true;
+    if (debouncedTerm.length < MIN_SEARCH_LENGTH) return;
 
-    async function fetchAllData() {
-      try {
-        setLoading(true);
-        // Note: resource names here must match your API endpoints (usually camelCase)
-        const [assetsRes, categoriesRes, warehousesRes, eventsRes, locationsRes] =
-          await Promise.all([
-            resource("assets").list(),
-            resource("assetCategories").list(),
-            resource("warehouses").list(),
-            resource("events").list(),
-            resource("eventLocations").list(),
-          ]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const params = { search: debouncedTerm, limit: RESULTS_PER_CATEGORY };
 
-        if (active) {
-          setAllData({
-            assets: assetsRes.data || [],
-            categories: categoriesRes.data || [],
-            warehouses: warehousesRes.data || [],
-            events: eventsRes.data || [],
-            locations: locationsRes.data || [],
-          });
-          setDataLoaded(true);
-        }
-      } catch (error) {
-        console.error("Failed to fetch search ", error);
+    Promise.all(
+      [
+        "assets",
+        "assetCategories",
+        "warehouses",
+        "events",
+        "eventLocations",
+      ].map((name) => resource(name).list(params, { signal })),
+    )
+      .then((responses) => {
+        if (signal.aborted) return;
+        setFound({
+          term: debouncedTerm,
+          results: toResults(responses.map((res) => res.data || [])),
+        });
+      })
+      .catch((error) => {
+        if (signal.aborted) return;
+        console.error("Failed to fetch search data", error);
         toast.error("Failed to load search data");
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
+        // Empty results for this term, so "Loading..." ends.
+        setFound({ term: debouncedTerm, results: [] });
+      });
 
-    fetchAllData();
+    return () => controller.abort();
+  }, [debouncedTerm]);
 
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const results = useMemo(() => {
-    if (!debouncedQuery || debouncedQuery.length < MIN_SEARCH_LENGTH) {
-      return [];
-    }
-
-    const searchLower = debouncedQuery.toLowerCase();
-
-    const matches = (text) => {
-      return text?.toLowerCase().includes(searchLower) ?? false;
-    };
-
-    const matchedAssets = allData.assets
-      .filter(
-        (a) => matches(a.name) || matches(a.sku) || matches(a.description),
-      )
-      .slice(0, RESULTS_PER_CATEGORY)
-      .map((a) => ({
-        id: `asset-${a.id}`,
-        label: a.name || a.sku || `Asset #${a.id}`,
-        model: "Asset",
-        href: `/admin/assets/${a.id}/edit`,
-      }));
-
-    const matchedCategories = allData.categories
-      .filter((c) => matches(c.name))
-      .slice(0, RESULTS_PER_CATEGORY)
-      .map((c) => ({
-        id: `category-${c.id}`,
-        label: c.name || `Category #${c.id}`,
-        model: "Category",
-        href: `/admin/assetCategories/${c.id}/edit`,
-      }));
-
-    const matchedWarehouses = allData.warehouses
-      .filter((w) => matches(w.name) || matches(w.location))
-      .slice(0, RESULTS_PER_CATEGORY)
-      .map((w) => ({
-        id: `warehouse-${w.id}`,
-        label: w.name || `Warehouse #${w.id}`,
-        model: "Warehouse",
-        href: `/admin/warehouses/${w.id}/edit`,
-      }));
-
-    const matchedEvents = allData.events
-      .filter((e) => matches(e.name) || matches(e.description))
-      .slice(0, RESULTS_PER_CATEGORY)
-      .map((e) => ({
-        id: `event-${e.id}`,
-        label: e.name || `Event #${e.id}`,
-        model: "Event",
-        href: `/admin/events/${e.id}`,
-      }));
-
-    const matchedLocations = allData.locations
-      .filter((l) => matches(l.name) || matches(l.address))
-      .slice(0, RESULTS_PER_CATEGORY)
-      .map((l) => ({
-        id: `location-${l.id}`,
-        label: l.name || `Location #${l.id}`,
-        model: "Location",
-        href: `/admin/eventLocations/${l.id}/edit`,
-      }));
-
-    return [
-      ...matchedAssets,
-      ...matchedCategories,
-      ...matchedWarehouses,
-      ...matchedEvents,
-      ...matchedLocations,
-    ];
-  }, [debouncedQuery, allData]);
+  const longEnough = term.length >= MIN_SEARCH_LENGTH;
+  const current = found.term === term;
+  // Also true during the debounce pause, when no request has started yet.
+  const loading = longEnough && !current;
 
   const grouped = useMemo(
-    () => Object.groupBy(results, (item) => item.model),
-    [results],
+    () => Object.groupBy(longEnough && current ? found.results : [], (item) => item.model),
+    [longEnough, current, found.results],
   );
 
   return (
@@ -146,7 +100,7 @@ export function GlobalSearchContainer() {
       query={query}
       onQueryChange={setQuery}
       grouped={grouped}
-      loading={loading && !dataLoaded}
+      loading={loading}
       minSearchLength={MIN_SEARCH_LENGTH}
     />
   );

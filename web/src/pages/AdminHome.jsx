@@ -28,29 +28,25 @@ export default function AdminHome() {
         setLoading(true);
 
         // Fetch all resources in parallel using your existing API client
-        const [assetsRes, categoriesRes, warehousesRes] = await Promise.all([
-          resource("assets").list(),
-          resource("assetCategories").list(),
-          resource("warehouses").list(),
+        // Every asset is loaded because the total quantity needs each row.
+        // Categories and warehouses only need their total, so ask for the
+        // smallest page.
+        const [assets, categoriesRes, warehousesRes] = await Promise.all([
+          resource("assets").listAll(),
+          resource("assetCategories").list({ limit: 1 }),
+          resource("warehouses").list({ limit: 1 }),
         ]);
 
         if (active) {
-          const assets = assetsRes.data || [];
-          const categories = categoriesRes.data || [];
-          const warehouses = warehousesRes.data || [];
-
-          // Calculate unique asset count (by ID)
-          const uniqueAssetIds = new Set(assets.map((a) => a.id));
-
           // Calculate total quantity across all assets
           const totalQty = assets.reduce((sum, asset) => {
             return sum + (Number(asset.quantity) || 0);
           }, 0);
 
           setTotals({
-            assetsUnique: uniqueAssetIds.size,
-            categories: categories.length,
-            warehouses: warehouses.length,
+            assetsUnique: assets.length,
+            categories: categoriesRes.meta.total,
+            warehouses: warehousesRes.meta.total,
             quantity: totalQty,
           });
         }

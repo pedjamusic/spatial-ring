@@ -3,6 +3,8 @@ import { resource } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import EventCardGrid from "@/components/cards/EventCardGrid";
 
+const MAX_UPCOMING_EVENTS = 4;
+
 export function UpcomingEventsContainer() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -14,28 +16,32 @@ export function UpcomingEventsContainer() {
     (async () => {
       try {
         setLoading(true);
-        const res = await resource("events").list();
+        const res = await resource("events").list({
+          scope: "active",
+          limit: MAX_UPCOMING_EVENTS,
+        });
         const allEvents = res.data || [];
 
         if (active) {
           const now = new Date();
-          const upcoming = allEvents
-            .filter((e) => {
-              // Include events that haven't started yet OR are currently ongoing
-              const startsAt = e.startsAt ? new Date(e.startsAt) : null;
-              const endsAt = e.endsAt ? new Date(e.endsAt) : null;
+          // The API already sorts by start date, soonest first, with undated
+          // events last, so they never push a dated one out of the limit.
+          // Scope "active" still includes undated events, which this widget
+          // must not show, hence the filter.
+          const upcoming = allEvents.filter((e) => {
+            // Include events that haven't started yet OR are currently ongoing
+            const startsAt = e.startsAt ? new Date(e.startsAt) : null;
+            const endsAt = e.endsAt ? new Date(e.endsAt) : null;
 
-              // Future event: startsAt is in the future
-              if (startsAt && startsAt >= now) return true;
+            // Future event: startsAt is in the future
+            if (startsAt && startsAt >= now) return true;
 
-              // Ongoing event: startsAt is in the past but endsAt is in the future
-              if (startsAt && startsAt < now && endsAt && endsAt >= now)
-                return true;
+            // Ongoing event: startsAt is in the past but endsAt is in the future
+            if (startsAt && startsAt < now && endsAt && endsAt >= now)
+              return true;
 
-              return false;
-            })
-            .toSorted((a, b) => new Date(a.startsAt) - new Date(b.startsAt))
-            .slice(0, 4);
+            return false;
+          });
 
           setEvents(upcoming);
         }
