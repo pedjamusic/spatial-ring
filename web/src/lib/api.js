@@ -64,6 +64,8 @@ export const resource = (name) => ({
     const page = (n) =>
       makeRequest(`/${name}${buildQuery({ ...params, page: n, limit: MAX_PAGE_SIZE })}`, { signal });
     const first = await page(1);
+    // /api/users answers with a plain array and no paging, so there is nothing more to load.
+    if (Array.isArray(first)) return first;
     const totalPages = first.meta?.totalPages ?? 1;
     const rest = await Promise.all(
       Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) => page(i + 2)),
@@ -86,6 +88,3 @@ export const resource = (name) => ({
       method: "DELETE",
     }),
 });
-
-export const authFetch = (endpoint, options = {}) =>
-  makeRequest(`/${endpoint}`, options);

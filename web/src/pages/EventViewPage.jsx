@@ -4,7 +4,7 @@ import { PageHeader } from "../components/layout/PageHeader";
 import { H1 } from "../components/typography/H1";
 import LoadingSpinner from "../components/LoadingSpinner";
 import RequirementLines from "../components/requirements/RequirementLines";
-import { authFetch, resource } from "../lib/api";
+import { resource } from "../lib/api";
 import { toast } from "../lib/toast";
 
 function formatDateTime(value) {
@@ -81,11 +81,11 @@ export default function EventViewPage() {
       try {
         const [eventData, locationsData] = await Promise.all([
           eventsApi.get(eventId, { signal }),
-          authFetch("eventLocations?limit=200", { signal }),
+          resource("eventLocations").listAll({}, { signal }),
         ]);
         if (signal.aborted) return;
         setEvent(eventData);
-        setEventLocations(locationsData.data || []);
+        setEventLocations(locationsData);
         setDetailsForm({
           name: eventData.name || "",
           locationId: eventData.locationId || "",

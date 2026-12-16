@@ -5,7 +5,7 @@ import {
   isFieldHidden,
   // isFieldRequired,
 } from "../lib/fieldMapping";
-import { authFetch } from "../lib/api";
+import { resource } from "../lib/api";
 import { useFormValidation } from "../lib/useFormValidation";
 import ValidatedFormField from "./ValidatedFormField";
 import PhotoUpload from "./PhotoUpload";
@@ -114,10 +114,7 @@ export default function ModelForm({
         }
 
         try {
-          const res = await authFetch(endpoint, { signal });
-          const data = Array.isArray(res) ? res : res.data || [];
-
-          // Ensure data is an array before mapping
+          const data = await resource(endpoint).listAll({}, { signal });
           const options = data.map((item) => ({
                 value: item.id,
                 label: item.name || item.title || item.email || item.id,

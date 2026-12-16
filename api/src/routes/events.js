@@ -100,7 +100,8 @@ router.get('/', async (req, res) => {
         skip,
         take,
         include: { location: { select: { name: true } } },
-        orderBy: { startsAt: 'asc' }
+        // id breaks ties: events can share a start time, and an unstable order could skip one between pages.
+        orderBy: [{ startsAt: 'asc' }, { id: 'asc' }]
       }),
       prisma.event.count({ where }),
     ]);

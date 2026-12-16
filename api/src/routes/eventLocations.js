@@ -16,7 +16,8 @@ router.get('/', async (req, res) => {
       : {};
 
     const [data, total] = await Promise.all([
-      prisma.eventLocation.findMany({ where, skip, take, orderBy: { name: 'asc' } }),
+      // id breaks ties: locations can share a name, and an unstable order could skip one between pages.
+      prisma.eventLocation.findMany({ where, skip, take, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
       prisma.eventLocation.count({ where }),
     ]);
     res.json(paginateResponse(data, total, { page, limit }))
