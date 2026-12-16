@@ -20,6 +20,7 @@ export function GlobalSearch({
 
   const hasResults = Object.values(grouped).some((arr) => arr.length > 0);
   const showHint = query.length > 0 && query.length < minSearchLength;
+  const showResults = isOpen && query.length >= minSearchLength;
 
   // Handle outside click to close
   useEffect(() => {
@@ -83,7 +84,9 @@ export function GlobalSearch({
   return (
     <div ref={containerRef} className="relative w-full max-w-3xl">
       {/* Simple HTML Input */}
-      <div className="relative">
+      {/* z-50 lifts the box above the results backdrop so × and the text stay clickable.
+          Only while results are open: otherwise it would show through the open mobile menu. */}
+      <div className={`relative ${showResults ? "z-50" : ""}`}>
         <input
           ref={inputRef}
           type="text"
@@ -147,7 +150,7 @@ export function GlobalSearch({
       </div>
 
       {/* Backdrop + Results Dropdown */}
-      {isOpen && query.length >= minSearchLength && (
+      {showResults && (
         <>
         <div
           className="fixed inset-0 z-40 bg-black/30"
