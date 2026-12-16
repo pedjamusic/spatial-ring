@@ -9,6 +9,7 @@ import { login } from './_helpers.js';
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 // The folder app.js serves at /uploads/assets.
@@ -30,6 +31,8 @@ describe('Asset photo upload', () => {
   });
 
   afterEach(async () => {
+    // Movements reference the asset, so they go before the assets.
+    await prisma.movement.deleteMany({ where: { assetId: { in: ownedAssetIds } } });
     const assets = await prisma.asset.findMany({ where: { id: { in: ownedAssetIds } } });
     assets.forEach((asset) => deletePhotoFile(asset.photoUrl));
     await prisma.asset.deleteMany({ where: { id: { in: ownedAssetIds } } });
@@ -41,6 +44,15 @@ describe('Asset photo upload', () => {
     expect(res.status).toBe(HTTP_CREATED);
     ownedAssetIds.push(res.body.id);
     return res.body.id;
+  }
+
+  async function uploadPhoto(id) {
+    const res = await request(app)
+      .post(`/api/assets/${id}/photo`)
+      .set(auth)
+      .attach('photo', PNG_BYTES, { filename: 'x.png', contentType: 'image/png' });
+    expect(res.status).toBe(HTTP_OK);
+    return res.body.filename;
   }
 
   it('rejects an HTML file that claims to be a PNG', async () => {
@@ -68,6 +80,31 @@ describe('Asset photo upload', () => {
     const served = await request(app).get(`/uploads/assets/${res.body.filename}`);
     expect(served.status).toBe(HTTP_OK);
     expect(served.headers['content-type']).toBe('image/png');
+  });
+
+  it('keeps the photo when the database refuses to delete the asset', async () => {
+    const id = await createAsset();
+    const filename = await uploadPhoto(id);
+    const user = await prisma.user.findUnique({ where: { email: 'tester@example.com' } });
+    await prisma.movement.create({ data: { assetId: id, type: 'Stored', quantity: 1, performedById: user.id } });
+
+    const res = await request(app).delete(`/api/assets/${id}`).set(auth);
+
+    expect(res.status).toBe(HTTP_BAD_REQUEST);
+    const asset = await prisma.asset.findUnique({ where: { id } });
+    expect(asset.photoUrl).toBe(filename);
+    const served = await request(app).get(`/uploads/assets/${filename}`);
+    expect(served.status).toBe(HTTP_OK);
+  });
+
+  it('removes the photo file when the asset is deleted', async () => {
+    const id = await createAsset();
+    const filename = await uploadPhoto(id);
+
+    const res = await request(app).delete(`/api/assets/${id}`).set(auth);
+
+    expect(res.status).toBe(HTTP_NO_CONTENT);
+    await expect(fs.access(new URL(filename, UPLOADS_DIR))).rejects.toThrow();
   });
 
   // Files saved before upload sniffing keep whatever extension the client chose.

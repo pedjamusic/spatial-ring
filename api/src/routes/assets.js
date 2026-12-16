@@ -77,14 +77,15 @@ router.post('/:id/photo', uploadAssetPhoto, async (req, res) => {
       select: { photoUrl: true }
     });
 
-    if (currentAsset?.photoUrl) {
-      deletePhotoFile(currentAsset.photoUrl);
-    }
-
     const updatedAsset = await prisma.asset.update({
       where: { id: assetId },
       data: { photoUrl: req.file.filename }
     });
+
+    // Only after the update: if it fails, the row still names the old file.
+    if (currentAsset?.photoUrl) {
+      deletePhotoFile(currentAsset.photoUrl);
+    }
 
     res.json({
       success: true,
@@ -112,11 +113,12 @@ router.delete('/:id/photo', async (req, res) => {
       return res.status(404).json({ error: 'No photo to delete' });
     }
 
-    deletePhotoFile(currentAsset.photoUrl);
     const updatedAsset = await prisma.asset.update({
       where: { id: assetId },
       data: { photoUrl: null }
     });
+    // Only after the update: if it fails, the row still names the old file.
+    deletePhotoFile(currentAsset.photoUrl);
     res.json({ success: true, asset: updatedAsset });
   } catch (error) {
     console.error('Photo deletion failed:', error.message);
@@ -166,19 +168,12 @@ router.put('/:id', async (req, res) => {
 // DELETE /api/assets/:id
 router.delete('/:id', async (req, res) => {
   try {
-    const assetId = req.params.id;
-    const currentAsset = await prisma.asset.findUnique({
-      where: { id: assetId },
-      select: { photoUrl: true }
-    });
-
-    if (currentAsset?.photoUrl) {
-      deletePhotoFile(currentAsset.photoUrl);
-    }
-
-    await prisma.asset.delete({
+    // Delete the row first: the database refuses when movements, requirements or reservations
+    // exist, and the photo must survive that refusal.
+    const deletedAsset = await prisma.asset.delete({
       where: { id: req.params.id }
     })
+    deletePhotoFile(deletedAsset.photoUrl);
     res.status(204).send()
   } catch (error) {
     console.error('Failed to delete asset:', error.message);
