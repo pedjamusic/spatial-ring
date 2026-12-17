@@ -5,23 +5,22 @@ import { SidebarContext } from "./SidebarContext";
 const BREAKPOINT_MOBILE = 768;
 const BREAKPOINT_LARGE = 1280;
 
+function getViewport() {
+  const width = window.innerWidth;
+  if (width < BREAKPOINT_MOBILE) return "mobile";
+  if (width < BREAKPOINT_LARGE) return "medium";
+  return "large";
+}
+
 export function SidebarProvider({ children }) {
-  const [viewport, setViewport] = useState("large"); // "mobile" | "medium" | "large"
-  const [isExpanded, setIsExpanded] = useState(true); // non-mobile: expanded vs collapsed (4rem)
+  // Read before the first paint: starting as "large" made the open menu flash on phones.
+  const [viewport, setViewport] = useState(getViewport); // "mobile" | "medium" | "large"
+  const [isExpanded, setIsExpanded] = useState(viewport === "large"); // non-mobile: expanded vs collapsed (4rem)
   const [isOverlayOpen, setIsOverlayOpen] = useState(false); // mobile: overlay open
 
   useEffect(() => {
     const checkScreenSize = () => {
-      const width = window.innerWidth;
-      let newViewport;
-      if (width < BREAKPOINT_MOBILE) {
-        newViewport = "mobile";
-      } else if (width < BREAKPOINT_LARGE) {
-        newViewport = "medium";
-      } else {
-        newViewport = "large";
-      }
-
+      const newViewport = getViewport();
       setViewport((prev) => {
         if (prev !== newViewport) {
           setIsOverlayOpen(false);
