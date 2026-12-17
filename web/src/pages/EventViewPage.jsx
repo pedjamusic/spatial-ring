@@ -6,6 +6,7 @@ import LoadingSpinner from "../components/LoadingSpinner";
 import RequirementLines from "../components/requirements/RequirementLines";
 import { resource } from "../lib/api";
 import { toast } from "../lib/toast";
+import { fromDateTimeLocalValue, toDateTimeLocalValue } from "../lib/formFieldValues";
 
 function formatDateTime(value) {
   if (!value) return "Not set";
@@ -32,14 +33,6 @@ function getDurationLabel(startsAt, endsAt) {
   if (days === 0) return "Same day";
   if (days === 1) return "1 day";
   return `${days} days`;
-}
-
-function toDateTimeLocalValue(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const tzOffset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - tzOffset).toISOString().slice(0, 16);
 }
 
 export default function EventViewPage() {
@@ -141,8 +134,8 @@ export default function EventViewPage() {
       await eventsApi.update(id, {
         name: trimmedName,
         locationId: detailsForm.locationId || null,
-        startsAt: detailsForm.startsAt || null,
-        endsAt: detailsForm.endsAt || null,
+        startsAt: fromDateTimeLocalValue(detailsForm.startsAt) || null,
+        endsAt: fromDateTimeLocalValue(detailsForm.endsAt) || null,
         notes: detailsForm.notes?.trim() ? detailsForm.notes.trim() : null,
       });
       toast.success("Event details updated.");

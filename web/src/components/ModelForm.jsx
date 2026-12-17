@@ -21,7 +21,7 @@ import {
 } from "react-aria-components";
 import { inputClasses } from "../lib/formStyles";
 import { getFieldValueKey } from "../lib/formFieldKeys";
-import { normalizeInputValue } from "../lib/formFieldValues";
+import { normalizeInputValue, toDateTimeLocalValue } from "../lib/formFieldValues";
 
 const EMPTY_INITIAL_DATA = {};
 
@@ -418,7 +418,7 @@ export default function ModelForm({
         label={label}
         type={inputType}
         required={required}
-        value={inputType === "datetime-local" && value ? String(value).slice(0, 16) : value}
+        value={inputType === "datetime-local" ? toDateTimeLocalValue(value) : value}
         onChange={(e) =>
           handleChange(
             field,
