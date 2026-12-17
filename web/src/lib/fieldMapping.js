@@ -34,7 +34,7 @@ export function isFieldHidden(field, uiConfig = {}) {
   if (!field || typeof field !== 'object') return true
   
   // UI config override
-  if (uiConfig[field.name]?.hidden) return true
+  if (uiConfig[field.name]?.hidden || uiConfig[field.name]?.hideInForm) return true
   
   // Hide system fields by default
   if (field.isId || field.isReadOnly || field.isUpdatedAt) return true

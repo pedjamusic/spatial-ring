@@ -40,7 +40,8 @@ Found while using or testing the app. Worst first; take them one at a time.
 - [x] `🟢 easy` **Reload or direct link lands on the dashboard** — `App.jsx` builds its routes after the config loads, and until then the catch-all redirects to `/admin`
 - [x] `🟢 easy` **Dropdowns miss records** — form dropdowns load only the first 25 (audit 5.4), and the event page's location list only the first 100; load every page with `listAll()`
 - [x] `🟢 easy` **Search and dashboard miss records** — global search, the dashboard totals and the upcoming events read only the first 25 rows of each list
-- [ ] `🟢 easy` **Movements can be recorded under someone else's name** — the API takes `performedById` from the request instead of the login; the form's dates are dropped too (audit 3.5)
+- [x] `🟢 easy` **Movements can be recorded under someone else's name** — the API takes `performedById` from the request instead of the login; the form's dates are dropped too (audit 3.5)
+- [ ] `⚡ quick` **Movements: clearing the event fails to save** — "Select..." sends an empty id, which the database rejects; read it with `optionalId()` (audit 3.7)
 - [ ] `⚡ quick` **Events: switching Month → Table logs an error** — "A table must have at least one Column with the isRowHeader prop"; React recovers, so nothing visible breaks; cause not traced yet
 - [x] `⚡ quick` **Phone: the side menu flashes while a page loads** — `SidebarProvider.jsx` starts as "large" and reads the screen width only after the first render, so the open sidebar shrinks away; seen in the test browser, not yet confirmed on a phone
 

@@ -241,7 +241,8 @@
     },
     "performedBy": {
       "label": "Performed By",
-      "path": "performedBy.name"
+      "path": "performedBy.name",
+      "hideInForm": true
     },
     "notes": {
       "widget": "textarea",

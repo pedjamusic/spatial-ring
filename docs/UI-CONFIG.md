@@ -112,6 +112,14 @@ Useful for long text fields or photo URLs that don't need a table column.
 "photoUrl": { "widget": "photo", "hideInTable": true }
 ```
 
+### `hideInForm` — Show in table, hide from form
+
+Useful for fields the API sets itself, such as the author of a movement.
+
+```json
+"performedBy": { "label": "Performed By", "path": "performedBy.name", "hideInForm": true }
+```
+
 ### `path` — Display nested relation data in table
 
 Relations are objects. Without `path`, relation fields are hidden from the table. With `path`, the table resolves the nested value using dot notation.
