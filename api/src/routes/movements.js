@@ -1,7 +1,7 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
 import { paginateQuery, paginateResponse } from '../lib/pagination.js';
-import { FieldError, optionalDate, optionalInt } from '../lib/fields.js';
+import { FieldError, optionalDate, optionalId, optionalInt } from '../lib/fields.js';
 
 const router = express.Router();
 const BAD_REQUEST = 400;
@@ -10,6 +10,7 @@ const PERFORMED_AT_EMPTY_ERROR = "Performed at can't be empty";
 // performedById is not read from the body: the author is set by POST and never changes.
 function parseMovementFields(body) {
   return {
+    eventId: optionalId(body.eventId, 'Event'),
     quantity: optionalInt(body.quantity, 'Quantity'),
     performedAt: optionalDate(body.performedAt, 'Performed at'),
     expectedReturnAt: optionalDate(body.expectedReturnAt, 'Expected return'),
@@ -57,11 +58,11 @@ router.get('/:id', async (req, res) => {
 // POST /api/movements
 router.post('/', async (req, res) => {
   try {
-    const { assetId, type, locationId, eventId, notes } = req.body
+    const { assetId, type, locationId, notes } = req.body
     const { performedAt, ...fields } = parseMovementFields(req.body)
     const movement = await prisma.movement.create({
       // A blank performedAt (null) falls back to the column default, now().
-      data: { assetId, type, locationId, eventId, notes, ...fields, performedAt: performedAt ?? undefined, performedById: req.user.id }
+      data: { assetId, type, locationId, notes, ...fields, performedAt: performedAt ?? undefined, performedById: req.user.id }
     })
     res.status(201).json(movement)
   } catch (error) {
@@ -73,13 +74,13 @@ router.post('/', async (req, res) => {
 // PUT /api/movements/:id
 router.put('/:id', async (req, res) => {
   try {
-    const { assetId, type, locationId, eventId, notes } = req.body
+    const { assetId, type, locationId, notes } = req.body
     const fields = parseMovementFields(req.body)
     // The column is non-null, so a cleared date input can't mean "no date" here.
     if (fields.performedAt === null) return res.status(BAD_REQUEST).json({ error: PERFORMED_AT_EMPTY_ERROR })
     const movement = await prisma.movement.update({
       where: { id: req.params.id },
-      data: { assetId, type, locationId, eventId, notes, ...fields }
+      data: { assetId, type, locationId, notes, ...fields }
     })
     res.json(movement)
   } catch (error) {

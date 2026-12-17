@@ -116,6 +116,24 @@ describe('Movements API', () => {
     expect((await stored(res.body.id)).expectedReturnAt).toBeNull();
   });
 
+  it('saves a blank event as no event, on create and on edit', async () => {
+    const blank = await post({ eventId: '' });
+    expect(blank.status).toBe(HTTP_CREATED);
+    expect((await stored(blank.body.id)).eventId).toBeNull();
+
+    const event = await prisma.event.create({ data: { name: `movements-test-${Date.now()}` } });
+    try {
+      const res = await post({ eventId: event.id });
+      expect((await stored(res.body.id)).eventId).toBe(event.id);
+      const edit = await put(res.body.id, { eventId: '' });
+      expect(edit.status).toBe(HTTP_OK);
+      expect((await stored(res.body.id)).eventId).toBeNull();
+    } finally {
+      await prisma.movement.deleteMany({ where: { eventId: event.id } });
+      await prisma.event.delete({ where: { id: event.id } });
+    }
+  });
+
   it('answers 400 with a message for an invalid date', async () => {
     const created = await post({ performedAt: 'not a date' });
     expect(created.status).toBe(HTTP_BAD_REQUEST);
