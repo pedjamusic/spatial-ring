@@ -134,7 +134,8 @@ server {
         proxy_pass http://spatial-api:3000;
     }
 
-    # Runtime config placeholder (env-config.js doesn't exist in static builds)
+    # Runtime config placeholder. The build ships an empty env-config.js (web/public);
+    # this block covers builds made before that file existed
     location = /env-config.js {
         default_type application/javascript;
         return 200 '// no runtime config';
@@ -175,8 +176,8 @@ You do **not** need a separate `api.demo.toodear.rocks` route. All API traffic g
 ## Troubleshooting
 
 ### `SyntaxError: Unexpected token '<'` in env-config.js
-**Cause:** `env-config.js` doesn't exist in static builds. Without the `location = /env-config.js` nginx block, the SPA fallback serves `index.html` as JavaScript.
-**Fix:** Add the `return 200 '// no runtime config'` location block shown above.
+**Cause:** The build has no `env-config.js` (it was made before `web/public/env-config.js` existed) and the `location = /env-config.js` nginx block is missing, so the SPA fallback serves `index.html` as JavaScript.
+**Fix:** Rebuild, or add the `return 200 '// no runtime config'` location block shown above.
 
 ### 502 Bad Gateway on login/API calls
 **Cause:** nginx can't reach the API container.

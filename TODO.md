@@ -59,7 +59,7 @@ Found while using or testing the app. Worst first; take them one at a time.
 - [x] `⚡ quick` **Phone: Tab leaves the open side menu** — after Logout, focus goes to the page hidden behind the menu; keep it inside until the menu closes
 - [x] `⚡ quick` **Movements: rows are named by type for screen readers** — a table row takes its name from the first visible column, which here is the type ("Stored"), so many rows sound the same; put the asset first
 - [x] `⚡ quick` **Icon-only side menu: the search box covers part of some tooltips** — e.g. "Assets" on the Warehouses list, with the mouse and the keyboard
-- [ ] `⚡ quick` **Dev only: every page load logs an `import.meta` error** — `index.html` loads `/env-config.js` as a plain script and Vite answers with `web/env-config.ts`; production generates the real file, so it isn't affected
+- [x] `⚡ quick` **Dev only: every page load logs an `import.meta` error** — `index.html` loads `/env-config.js` as a plain script and Vite answers with `web/env-config.ts`; production generates the real file, so it isn't affected
 
 ## Deployment
 
