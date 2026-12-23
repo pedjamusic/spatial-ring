@@ -18,6 +18,7 @@ export default function ViewToggle({ value, onChange }) {
             key={v}
             type="button"
             onClick={() => onChange(v)}
+            aria-pressed={active}
             className={[
               "inline-flex items-center gap-x-1.5 px-3 py-2 text-sm font-medium",
               first && "rounded-l-md",
