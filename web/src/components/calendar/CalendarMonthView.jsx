@@ -16,8 +16,7 @@ export default function CalendarMonthView({
   const [popover, setPopover] = useState(null);
 
   const handleDayClick = (date, entries, e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setPopover({ date, entries, rect });
+    setPopover({ date, entries, trigger: e.currentTarget });
   };
 
   return (
@@ -59,7 +58,7 @@ export default function CalendarMonthView({
         <EventDayPopover
           date={popover.date}
           entries={popover.entries}
-          triggerRect={popover.rect}
+          trigger={popover.trigger}
           labelField={labelField}
           dateStartField={dateStartField}
           onClose={() => setPopover(null)}

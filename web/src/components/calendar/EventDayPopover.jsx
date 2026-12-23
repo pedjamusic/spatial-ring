@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { X } from "../icons";
 
@@ -21,16 +21,24 @@ const CLASS_LABELS = {
 export default function EventDayPopover({
   date,
   entries,
-  triggerRect,
+  trigger,
   labelField,
   onClose,
 }) {
   const ref = useRef(null);
   const [position, setPosition] = useState(null);
 
+  // Return focus to the day, otherwise it is lost when the popup holding it disappears.
+  // Only if the popup had it: Esc is heard page-wide and must not pull focus from elsewhere.
+  const closeAndRefocus = useCallback(() => {
+    const hadFocus = ref.current.contains(document.activeElement);
+    onClose();
+    if (hadFocus) trigger.focus({ preventScroll: true });
+  }, [onClose, trigger]);
+
   useEffect(() => {
     const handleKey = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") closeAndRefocus();
     };
     const handleClick = (e) => {
       if (ref.current && !ref.current.contains(e.target)) onClose();
@@ -41,11 +49,12 @@ export default function EventDayPopover({
       document.removeEventListener("keydown", handleKey);
       document.removeEventListener("mousedown", handleClick);
     };
-  }, [onClose]);
+  }, [onClose, closeAndRefocus]);
 
   // Measure actual popover height after render to position accurately
   useLayoutEffect(() => {
-    if (!triggerRect || !ref.current) return;
+    if (!trigger || !ref.current) return;
+    const triggerRect = trigger.getBoundingClientRect();
     const popoverWidth = 280;
     const popoverHeight = ref.current.offsetHeight;
     const gap = 6;
@@ -61,9 +70,14 @@ export default function EventDayPopover({
     top = Math.max(8, top);
 
     setPosition({ left, top, width: popoverWidth });
-  }, [triggerRect, entries]);
+  }, [trigger, entries]);
 
-  const style = triggerRect
+  // Until it is positioned it is `visibility: hidden` and cannot take focus
+  useEffect(() => {
+    if (position) ref.current.focus();
+  }, [position]);
+
+  const style = trigger
     ? {
         position: "fixed",
         left: position?.left ?? -9999,
@@ -87,6 +101,7 @@ export default function EventDayPopover({
       style={style}
       className="rounded-xl border border-gray-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-800"
       role="dialog"
+      tabIndex={-1}
       aria-label={`Events on ${formatted}`}
     >
       <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-neutral-700">
@@ -95,7 +110,7 @@ export default function EventDayPopover({
         </h3>
         <button
           type="button"
-          onClick={onClose}
+          onClick={closeAndRefocus}
           aria-label="Close"
           className="inline-flex size-6 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-700"
         >
