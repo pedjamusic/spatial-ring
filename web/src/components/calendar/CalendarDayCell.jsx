@@ -41,6 +41,10 @@ export default function CalendarDayCell({
 
   const dayNum = date.getDate();
 
+  // An empty day does nothing when pressed, so as a button it is a dead Tab stop.
+  const Cell = hasEvents ? "button" : "div";
+  const cellProps = hasEvents ? { type: "button", onClick } : {};
+
   // --- Year view (compact, dots only) ---
   if (size === "sm") {
     const active = entries.filter((e) => !e.isPast);
@@ -59,10 +63,9 @@ export default function CalendarDayCell({
       : undefined;
 
     return (
-      <button
-        type="button"
+      <Cell
+        {...cellProps}
         aria-label={label}
-        onClick={hasEvents ? onClick : undefined}
         className={[
           "flex size-6 flex-col items-center justify-center rounded text-xs",
           !inMonth && "text-gray-300 dark:text-neutral-600",
@@ -98,15 +101,14 @@ export default function CalendarDayCell({
             )}
           </div>
         )}
-      </button>
+      </Cell>
     );
   }
 
   // --- Month view (Preline-style: event pills with name + time) ---
   return (
-    <button
-      type="button"
-      onClick={hasEvents ? onClick : undefined}
+    <Cell
+      {...cellProps}
       className={[
         "flex min-h-[6.5rem] flex-col border-t border-gray-200 px-1.5 pt-1.5 pb-1 text-left dark:border-neutral-700",
         !inMonth && "bg-gray-50/50 dark:bg-neutral-800/30",
@@ -161,6 +163,6 @@ export default function CalendarDayCell({
           )}
         </div>
       )}
-    </button>
+    </Cell>
   );
 }
