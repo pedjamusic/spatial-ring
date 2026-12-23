@@ -34,6 +34,8 @@ export function Sidebar({ children, side = "left", className = "" }) {
         aria-label="Main navigation"
         data-state={isCollapsed && !isOverlayOpen ? "collapsed" : "expanded"}
         data-side={side}
+        // The closed phone menu is only zero pixels wide, so without this Tab still reaches its links
+        inert={isMobile && !isOverlayOpen}
       >
         <div className="sidebar-inner">{children}</div>
       </aside>
