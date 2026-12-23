@@ -55,6 +55,11 @@ Found while using or testing the app. Worst first; take them one at a time.
 - [x] `⚡ quick` **Events: switching Month → Table logs an error** — "A table must have at least one Column with the isRowHeader prop"; React recovers, so nothing visible breaks; cause not traced yet
 - [ ] `🟢 easy` **`npm run scaffold` overwrites the curated `ui-configs.json`** — `generate-ui-configs.mjs` never reads the existing file, so a run drops the Events calendar, the date range picker, hidden id fields and default sorts, and re-adds three warehouse relations that don't exist; merge into the existing file, then remove the "edit by hand" rule from `AGENTS.md` (audit 5.2, 5.3)
 - [x] `⚡ quick` **Phone: the side menu flashes while a page loads** — `SidebarProvider.jsx` starts as "large" and reads the screen width only after the first render, so the open sidebar shrinks away; seen in the test browser, not yet confirmed on a phone
+- [ ] `🟢 easy` **Calendar: empty days are Tab stops that do nothing** — every day in `CalendarDayCell.jsx` is a button, so in the year view a keyboard user tabs through hundreds of days without events; make only days with events focusable
+- [ ] `⚡ quick` **Phone: Tab leaves the open side menu** — after Logout, focus goes to the page hidden behind the menu; keep it inside until the menu closes
+- [ ] `⚡ quick` **Movements: rows are named by type for screen readers** — a table row takes its name from the first visible column, which here is the type ("Stored"), so many rows sound the same; put the asset first
+- [ ] `⚡ quick` **Icon-only side menu: the search box covers part of some tooltips** — e.g. "Assets" on the Warehouses list, with the mouse and the keyboard
+- [ ] `⚡ quick` **Dev only: every page load logs an `import.meta` error** — `index.html` loads `/env-config.js` as a plain script and Vite answers with `web/env-config.ts`; production generates the real file, so it isn't affected
 
 ## Deployment
 
