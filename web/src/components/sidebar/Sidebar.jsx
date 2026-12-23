@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { FocusScope } from "react-aria";
 import { useSidebar } from "./useSidebar";
 
 export function Sidebar({ children, side = "left", className = "" }) {
@@ -39,18 +40,22 @@ export function Sidebar({ children, side = "left", className = "" }) {
       {isMobile && isOverlayOpen && (
         <div className="sidebar-backdrop" onClick={closeOverlay} />
       )}
-      <aside
-        ref={asideRef}
-        tabIndex={isMobile ? -1 : undefined}
-        className={sidebarClasses}
-        aria-label="Main navigation"
-        data-state={isCollapsed && !isOverlayOpen ? "collapsed" : "expanded"}
-        data-side={side}
-        // The closed phone menu is only zero pixels wide, so without this Tab still reaches its links
-        inert={isMobile && !isOverlayOpen}
-      >
-        <div className="sidebar-inner">{children}</div>
-      </aside>
+      {/* Without contain, Tab after the last link goes to the page hidden behind the open menu.
+          Around the aside, not inside it: focus starts on the aside, and Shift+Tab from there must wrap too */}
+      <FocusScope contain={isOverlayOpen}>
+        <aside
+          ref={asideRef}
+          tabIndex={isMobile ? -1 : undefined}
+          className={sidebarClasses}
+          aria-label="Main navigation"
+          data-state={isCollapsed && !isOverlayOpen ? "collapsed" : "expanded"}
+          data-side={side}
+          // The closed phone menu is only zero pixels wide, so without this Tab still reaches its links
+          inert={isMobile && !isOverlayOpen}
+        >
+          <div className="sidebar-inner">{children}</div>
+        </aside>
+      </FocusScope>
     </>
   );
 }
