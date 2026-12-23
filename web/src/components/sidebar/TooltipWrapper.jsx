@@ -28,7 +28,16 @@ export function TooltipWrapper({ children, content, delay = 700 }) {
 
   return (
     <div className="relative">
-      <div ref={ref} {...triggerProps} className="w-full">
+      {/* The library ignores focus from children, and only the link inside is focusable. */}
+      <div
+        ref={ref}
+        {...triggerProps}
+        onFocus={(e) => {
+          if (e.target.matches(":focus-visible")) state.open(true);
+        }}
+        onBlur={() => state.close(true)}
+        className="w-full"
+      >
         {children}
       </div>
       {shouldShowTooltip && (
