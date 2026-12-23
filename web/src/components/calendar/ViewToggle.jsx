@@ -31,7 +31,8 @@ export default function ViewToggle({ value, onChange }) {
               .join(" ")}
           >
             <Icon size={16} />
-            <span className="hidden sm:inline">{label}</span>
+            {/* On phones only the icon shows, so this text is the button's only name. */}
+            <span className="max-sm:sr-only">{label}</span>
           </button>
         );
       })}

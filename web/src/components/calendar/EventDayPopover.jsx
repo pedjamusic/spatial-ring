@@ -96,6 +96,7 @@ export default function EventDayPopover({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close"
           className="inline-flex size-6 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-700"
         >
           <X size={14} />

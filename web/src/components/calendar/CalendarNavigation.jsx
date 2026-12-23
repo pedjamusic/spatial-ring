@@ -38,6 +38,7 @@ export default function CalendarNavigation({ view, year, month, onNavigate }) {
         <button
           type="button"
           onClick={goPrev}
+          aria-label={`Previous ${view}`}
           className="inline-flex size-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:text-neutral-400 dark:hover:bg-neutral-700"
         >
           <ChevronLeft size={18} />
@@ -48,6 +49,7 @@ export default function CalendarNavigation({ view, year, month, onNavigate }) {
         <button
           type="button"
           onClick={goNext}
+          aria-label={`Next ${view}`}
           className="inline-flex size-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 dark:text-neutral-400 dark:hover:bg-neutral-700"
         >
           <ChevronRight size={18} />
