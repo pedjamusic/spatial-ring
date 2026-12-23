@@ -60,7 +60,8 @@ export default function EventCard({ event, to, size = "md", linkState }) {
 
   return (
     <Link
-      tabIndex={1}
+      // Safari's plain Tab skips links that don't set a tabIndex
+      tabIndex={0}
       to={to}
       state={linkState}
       className={[
