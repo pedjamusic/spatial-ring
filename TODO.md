@@ -51,7 +51,7 @@ Found while using or testing the app. Worst first; take them one at a time.
 - [x] `🟢 easy` **Calendar: opening a day doesn't move focus into the popup** — keyboard users have to Tab through the rest of the calendar to reach the events
 - [x] `⚡ quick` **Calendar: the selected view is shown only by colour** — Table, Month and Year in `ViewToggle.jsx` don't tell a screen reader which one is active
 - [ ] `⚡ quick` **Icon-only side menu: the name tooltip doesn't show for keyboard users** — `TooltipWrapper.jsx` shows it on mouse hover only, so tabbing to an icon doesn't say where it leads
-- [ ] `⚡ quick` **Phone: opening the side menu doesn't move focus into it** — the next Tab goes to the logo behind the menu; the links are only reachable with Shift+Tab
+- [x] `⚡ quick` **Phone: opening the side menu doesn't move focus into it** — the next Tab goes to the logo behind the menu; the links are only reachable with Shift+Tab
 - [x] `⚡ quick` **Events: switching Month → Table logs an error** — "A table must have at least one Column with the isRowHeader prop"; React recovers, so nothing visible breaks; cause not traced yet
 - [ ] `🟢 easy` **`npm run scaffold` overwrites the curated `ui-configs.json`** — `generate-ui-configs.mjs` never reads the existing file, so a run drops the Events calendar, the date range picker, hidden id fields and default sorts, and re-adds three warehouse relations that don't exist; merge into the existing file, then remove the "edit by hand" rule from `AGENTS.md` (audit 5.2, 5.3)
 - [x] `⚡ quick` **Phone: the side menu flashes while a page loads** — `SidebarProvider.jsx` starts as "large" and reads the screen width only after the first render, so the open sidebar shrinks away; seen in the test browser, not yet confirmed on a phone

@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSidebar } from "./useSidebar";
 
 export function Sidebar({ children, side = "left", className = "" }) {
   const { isMobile, isCollapsed, isOverlayOpen, closeOverlay } = useSidebar();
+  const asideRef = useRef(null);
 
   // Close overlay on ESC key (mobile only)
   useEffect(() => {
@@ -13,6 +14,15 @@ export function Sidebar({ children, side = "left", className = "" }) {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOverlayOpen, closeOverlay]);
+
+  // Without this the next Tab goes to the page behind the open menu,
+  // and closing would drop focus because the closed menu is inert
+  useEffect(() => {
+    if (!isOverlayOpen) return;
+    const opener = document.activeElement;
+    asideRef.current.focus();
+    return () => opener.focus({ preventScroll: true });
+  }, [isOverlayOpen]);
 
   const sidebarClasses = [
     "sidebar",
@@ -30,6 +40,8 @@ export function Sidebar({ children, side = "left", className = "" }) {
         <div className="sidebar-backdrop" onClick={closeOverlay} />
       )}
       <aside
+        ref={asideRef}
+        tabIndex={isMobile ? -1 : undefined}
         className={sidebarClasses}
         aria-label="Main navigation"
         data-state={isCollapsed && !isOverlayOpen ? "collapsed" : "expanded"}

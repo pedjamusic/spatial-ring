@@ -13,9 +13,15 @@ export function BurgerMenu({ className = "" }) {
       ? "Expand sidebar"
       : "Collapse sidebar";
 
+  // Safari doesn't focus a tapped button, so the sidebar would have no opener to return focus to
+  const handlePress = (e) => {
+    e.target.focus();
+    toggleSidebar();
+  };
+
   return (
     <Button
-      onPress={toggleSidebar}
+      onPress={handlePress}
       className={`ml-0.5 flex h-10 w-10 items-center justify-center rounded-xl hover:cursor-pointer hover:bg-gray-200 dark:hover:bg-neutral-700/50 ${className}`}
       aria-label={label}
     >
