@@ -205,6 +205,7 @@
     }
   },
   "Movement": {
+    "columnOrder": ["asset"],
     "_tableConfig": {
       "defaultSort": {
         "field": "expectedReturnAt",
