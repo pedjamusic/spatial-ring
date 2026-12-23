@@ -41,7 +41,10 @@ export function SidebarMenuButton({
           strokeWidth={1.5}
         />
       )}
-      {!shouldCollapse && <span className="sidebar-label">{children}</span>}
+      {/* Collapsed, the icon is aria-hidden, so this text is the link's only name. */}
+      <span className={shouldCollapse ? "sr-only" : "sidebar-label"}>
+        {children}
+      </span>
     </Link>
   );
 
