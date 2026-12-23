@@ -33,8 +33,6 @@ api/pgdata-backup/
 /*.sql
 Dockerfile
 
-AGENTS.md
-CLAUDE.md
 MEMORY.md
 
 web/*.sh
