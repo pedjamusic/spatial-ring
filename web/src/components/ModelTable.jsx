@@ -219,11 +219,14 @@ export default function ModelTable({
         <TableHeader>
           {/* Photo column - no header text */}
           {hasPhoto && <Column className="w-16 py-4" />}
-          {visibleFields.map((field) => (
+          {/* react-aria names each row for screen readers from a row header
+              column, and throws without one */}
+          {visibleFields.map((field, index) => (
             <Column
               scope="col"
               key={field.name}
               id={field.name}
+              isRowHeader={index === 0}
               allowsSorting
               className={({ allowsSorting }) =>
                 `group py-4 text-start text-xs font-medium uppercase ${
@@ -252,7 +255,10 @@ export default function ModelTable({
             </Column>
           ))}
 
-          <Column className="flex-none py-4 text-end text-xs font-medium uppercase text-gray-500 dark:text-neutral-400">
+          <Column
+            isRowHeader={visibleFields.length === 0}
+            className="flex-none py-4 text-end text-xs font-medium uppercase text-gray-500 dark:text-neutral-400"
+          >
             Actions
           </Column>
         </TableHeader>
