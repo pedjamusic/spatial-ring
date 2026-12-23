@@ -15,7 +15,7 @@ developer, small team of end users.
 | Lint (web) | `npx eslint .` from `web/` (no npm script) |
 | Build | `npm run build` |
 | Prisma Studio / migrate / generate | `npm run db` / `db:migrate` / `db:generate` |
-| Regenerate CRUD resources + UI configs | `npm run scaffold` |
+| Regenerate CRUD resources, add missing UI configs | `npm run scaffold` |
 
 - API tests need the Docker Postgres and a separate `.env.test`. First time: `npm run test:setup --workspace=api`.
   A sandboxed run can fail with `P1001` while the container is healthy; rerun with host access.
@@ -85,8 +85,9 @@ say which model fills each role.
   `dateRangePicker`) and calendar views are configured in `web/public/meta/ui-configs.json`.
   Extend the generic pages and config; don't hand-build a one-off CRUD page.
 - API calls only through `web/src/lib/api.js` (`resource(name)`).
-- Generated files (`resources.json`, `ui-configs.json`) come from `npm run scaffold`.
-  `ui-configs.json` also holds hand-curated entries that scaffold overwrites: edit that file by hand.
+- `npm run scaffold` regenerates `resources.json` from `api/config/resourceManifest.js`. In
+  `ui-configs.json` it only adds missing models and never changes existing entries: configure new
+  fields on an existing model there by hand.
 
 ## UI
 

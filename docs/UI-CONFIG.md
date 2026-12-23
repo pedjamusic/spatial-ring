@@ -194,29 +194,29 @@ Used by the table to show an avatar/thumbnail column. Defaults to `"photoUrl"`. 
 
 ## Adding a New Model
 
-1. Define the model in `api/prisma/schema.prisma`
-2. Run `npm run db:migrate` and `npm run scaffold`
-3. Add a route entry to `web/public/meta/resources.json`:
-   ```json
-   {
-     "title": "Things",
-     "singular": "Thing",
-     "modelName": "Thing",
-     "resourceName": "things",
-     "path": "things",
-     "order": 50,
-     "enabled": true,
-     "icon": "Box"
-   }
+1. Define the model in `api/prisma/schema.prisma`.
+2. Add it to `api/config/resourceManifest.js`:
+   ```js
+   Thing: {
+     enabled: true,
+     icon: 'Box',
+     order: 70,
+   },
    ```
-4. Add field config to `web/public/meta/ui-configs.json`:
+   Don't add it to `web/public/meta/resources.json` by hand: scaffold rebuilds that file from the
+   manifest and drops anything else.
+3. Run `npm run db:migrate`, `npm run db:generate` and `npm run scaffold`.
+4. Write the API route (scaffold doesn't generate one): add `api/src/routes/things.js` and mount it
+   in `api/src/routes/index.js` at the model's `resourceName` from `resources.json`.
+5. Adjust the entry scaffold added to `web/public/meta/ui-configs.json`. It starts with only:
    ```json
    "Thing": {
      "id": { "hidden": true },
      "createdAt": { "hidden": true }
    }
    ```
-5. The CRUD page appears automatically — no component code needed.
+   Scaffold never changes an existing entry, so configure fields you add later here by hand.
+6. The CRUD page appears automatically — no component code needed.
 
 ## Relation Dropdowns in Forms
 
