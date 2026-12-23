@@ -18,6 +18,9 @@ const INDICATOR_COLORS = {
 
 const PAST_INDICATOR = "bg-gray-300 dark:bg-neutral-600";
 
+// Built once: the year view renders 504 cells, and creating a formatter is the slow part.
+const DAY_LABEL = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" });
+
 /**
  * A single day cell used by both month and year views.
  * size="lg" → month view (Preline-style event pills)
@@ -49,9 +52,16 @@ export default function CalendarDayCell({
     const ongoing = active.filter((e) => e.classification === "ongoing");
     const ends = active.filter((e) => e.classification === "end");
 
+    // The dots say "has events" by colour only, so put it in the name. The month
+    // is there because the year view shows each day number twelve times.
+    const label = hasEvents
+      ? `${DAY_LABEL.format(date)}, ${entries.length} ${entries.length === 1 ? "event" : "events"}`
+      : undefined;
+
     return (
       <button
         type="button"
+        aria-label={label}
         onClick={hasEvents ? onClick : undefined}
         className={[
           "flex size-6 flex-col items-center justify-center rounded text-xs",
