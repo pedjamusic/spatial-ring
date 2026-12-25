@@ -80,6 +80,8 @@ Found while using or testing the app. Worst first; take them one at a time.
 - [x] `🟡 medium` **Form element consistency** — all CRUD form elements now share unified styling and validation behavior, including relation selects, number zero handling, and date-range widget validation flow
 - [ ] `🟢 easy` **Bundle size** — currently ~620kB; consider code splitting / lazy loading routes (`React.lazy` + `Suspense`)
 - [ ] `🟡 medium` **Upgrade react-router 7 → 8** — 7.18.7 is the last v7 release, so future fixes land only in v8. Aikido AIKIDO-2026-887720 (`createRequestHandler` URIError) doesn't affect us: client-only `BrowserRouter`, and no server-side React Router code runs. Check the v8 breaking changes against the ~15 files importing `react-router-dom`
+- [ ] `🟡 medium` **Event page gets too long** — details, the add form and every requirement line are stacked, so a real list means a lot of scrolling; e.g. collapse the event details once there are requirements, and make each line more compact
+- [ ] `🟢 easy` **Unit for asset quantities** — crate/box, each, piece and so on, shown next to the count; cables travel as a crate nobody counts, floor and truss pieces are counted exactly
 - [ ] `🔴 large` **Settings page** — sidebar has a placeholder "Settings Group" comment (`AppSidebar.jsx`) but no implementation
 - [ ] `🔴 large` **Mobile app** — `mobile/` workspace exists as an empty placeholder
 
