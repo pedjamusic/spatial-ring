@@ -2,7 +2,8 @@ import express from 'express';
 import prisma from '../lib/prisma.js';
 import { FieldError, optionalId, optionalText } from '../lib/fields.js';
 import { MIN_QUANTITY, requiredQuantity, sumQuantities } from '../lib/coverage.js';
-import { lockRequirementLine } from '../lib/requirementLock.js';
+import { lockAssets, lockEventLines, lockRequirementLine } from '../lib/requirementLock.js';
+import { autoFillTargets, planAutoFill } from '../lib/autoFill.js';
 import { freeQuantities } from '../lib/availability.js';
 import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
 import { fittingAssetsWhere } from '../lib/assetFit.js';
@@ -23,8 +24,10 @@ const TARGET_IMMUTABLE_ERROR = 'The category or asset of a requirement cannot be
 
 const ASSET_SUMMARY_SELECT = { id: true, name: true, make: true, model: true };
 
+// id breaks ties between rows created in the same millisecond.
+const OLDEST_FIRST = [{ createdAt: 'asc' }, { id: 'asc' }];
+
 // One definition for every endpoint, so a line looks the same wherever it comes from.
-// Reservations come oldest first; id breaks ties between rows created in the same millisecond.
 const LINE_SELECT = {
   id: true,
   eventId: true,
@@ -37,7 +40,7 @@ const LINE_SELECT = {
   asset: { select: ASSET_SUMMARY_SELECT },
   reservations: {
     select: { assetId: true, quantity: true, asset: { select: ASSET_SUMMARY_SELECT } },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    orderBy: OLDEST_FIRST,
   },
 };
 
@@ -119,8 +122,7 @@ router.get('/', async (req, res) => {
   const rows = await prisma.eventRequirement.findMany({
     where: { eventId },
     select: LINE_SELECT,
-    // id breaks ties between lines created in the same millisecond.
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    orderBy: OLDEST_FIRST,
   });
   // hasGearWindow tells the web app whether reserving is possible, so it never re-implements gearWindow().
   res.json({ data: await toLines(event, rows), hasGearWindow: gearWindow(event) !== null });
@@ -197,6 +199,64 @@ router.post('/', async (req, res) => {
   });
   const [line] = await toLines(event, [row]);
   res.status(HTTP_CREATED).json(line);
+});
+
+// POST /api/events/:eventId/requirements/auto-fill
+// Reserves free gear for every line that is still short, in one transaction. A line can end up
+// partly filled. It only ever adds.
+router.post('/auto-fill', async (req, res) => {
+  const { eventId } = req.params;
+
+  // Lock order: the event, its lines, then the assets (see requirementLock.js). Everything is read
+  // after the lock that protects it.
+  const outcome = await prisma.$transaction(async (tx) => {
+    const lineIds = await lockEventLines(tx, eventId);
+    const event = await tx.event.findUnique({
+      where: { id: eventId },
+      select: {
+        ...GEAR_WINDOW_SELECT,
+        // Only the locked lines: one added since the lock must not be filled.
+        requirements: {
+          where: { id: { in: lineIds } },
+          select: {
+            id: true,
+            categoryId: true,
+            assetId: true,
+            quantity: true,
+            reservations: { select: { assetId: true, quantity: true } },
+          },
+          orderBy: OLDEST_FIRST,
+        },
+      },
+    });
+    if (!event) return { status: HTTP_NOT_FOUND, error: EVENT_NOT_FOUND };
+    const window = gearWindow(event);
+    if (window === null) return { status: HTTP_CONFLICT, error: NO_GEAR_WINDOW };
+
+    const lines = event.requirements;
+    const categories = await tx.assetCategory.findMany({ select: { id: true, parentId: true } });
+    const assetIds = await lockAssets(tx, autoFillTargets(lines, categories));
+    const assets = await tx.asset.findMany({
+      where: { id: { in: assetIds } },
+      select: { id: true, name: true, categoryId: true, restingLocation: { select: { visitOrder: true } } },
+    });
+    // No excludeEventId, as in the reservations PUT: this event's other lines count as taken.
+    const free = await freeQuantities(tx, assetIds, window);
+    const { picks, linesShort } = planAutoFill({ lines, assets, categories, free });
+
+    for (const { requirementId, assetId, quantity } of picks) {
+      // createdById is set on create only: topping up keeps whoever first reserved it.
+      await tx.reservation.upsert({
+        where: { requirementId_assetId: { requirementId, assetId } },
+        create: { requirementId, assetId, quantity, createdById: req.user.id },
+        update: { quantity: { increment: quantity } },
+      });
+    }
+    return { reserved: sumQuantities(picks), linesShort };
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ error: outcome.error });
+  res.json(outcome);
 });
 
 // PUT /api/events/:eventId/requirements/:id

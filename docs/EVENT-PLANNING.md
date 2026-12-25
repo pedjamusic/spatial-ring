@@ -1,7 +1,7 @@
 # Event Planning — Design
 
-Status: **partly built** (agreed 2026-12-06). Requirements, reservations and the event page are in; auto-fill,
-the pull sheet and milestones 2 to 4 are not. Roadmap and progress live in
+Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page and
+auto-fill are in; the pull sheet and milestones 2 to 4 are not. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -132,16 +132,20 @@ dates or the reservations are removed.
 **Concurrency.** Reserving runs in one transaction that locks the requirement line, then the asset row
 (`SELECT … FOR UPDATE`), and only then checks and writes. The line lock keeps `covered` at or below the line's
 quantity; the asset lock keeps reservations at or below stock. Always line first, then asset: anything that
-takes both in the other order can deadlock against a reservation.
+takes both in the other order can deadlock against a reservation. Auto-fill takes many at once: the event row
+(shared, so deleting the event waits), then all its lines, then all the assets it could use, each in id order.
 
 **Substitutes.** These are the other items in the same category. They are not a separate table.
 - On a category line, the dropdown lists every item in the category and below it, with its free quantity.
   One click reserves `min(still short, free)`.
 - On a specific-asset line that is short, the dropdown offers items from that asset's own category.
 
-**Auto-fill.** One button fills every line from available gear. Category lines prefer the fewest separate
-items (largest free quantity first), with storage `visitOrder` as the tie-break. Asset lines fill only from
-that asset; a substitute is the planner's choice. The exact ordering will be refined when the button is built.
+**Auto-fill.** One button fills every short line from available gear. It only adds: existing reservations stay.
+- Narrowest line first: asset lines, then categories from the smallest subtree up, oldest first among equals.
+  Otherwise a broad line could take the only gear a narrower one can use.
+- A category line tops up what it already holds, then prefers the fewest separate items (largest free quantity
+  first), with storage `visitOrder` as the tie-break. Everything in the category counts as interchangeable.
+- An asset line fills only from that asset; a substitute is the planner's choice.
 
 **Pull sheet.** Printed A4 (`@media print`). Grouped by storage (`visitOrder`), then shelf in natural order
 (`B2` before `B10`). Each row: out box, quantity, item, shelf, department (top-level category), back box.
@@ -161,6 +165,7 @@ item", because "category" read as adding the whole category to the event.
 | GET | `/api/events/:eventId/requirements` | – | 200 `{ data: [line], hasGearWindow }`, oldest first | 404 event |
 | GET | `…/requirements/:id/candidates` | – | 200 `{ data: [{ id, name, make, model, free, reserved }] }` | 404, 409 no gear window |
 | POST | `…/requirements` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 event |
+| POST | `…/requirements/auto-fill` | – | 200 `{ reserved, linesShort }`: units added, lines still short | 404 event, 409 no gear window |
 | PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
 | DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
 

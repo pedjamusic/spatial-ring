@@ -4,6 +4,7 @@ import { toast } from "../../lib/toast";
 import { requirementsApi } from "./requirementsApi";
 import AddRequirementForm from "./AddRequirementForm";
 import RequirementLine from "./RequirementLine";
+import { autoFillMessage, stillShort } from "./lineRules";
 import { focusRing, secondaryButton } from "./styles";
 
 const LOAD_STATUS = { LOADING: "loading", READY: "ready", ERROR: "error" };
@@ -12,6 +13,7 @@ export default function RequirementLines({ eventId }) {
   const [lines, setLines] = useState([]);
   const [hasGearWindow, setHasGearWindow] = useState(false);
   const [status, setStatus] = useState(LOAD_STATUS.LOADING);
+  const [filling, setFilling] = useState(false);
   const controllerRef = useRef(null);
   const headingRef = useRef(null);
 
@@ -49,15 +51,44 @@ export default function RequirementLines({ eventId }) {
 
   const focusHeading = () => headingRef.current?.focus();
 
+  const anyShort = lines.some((line) => stillShort(line) > 0);
+
+  const handleAutoFill = async () => {
+    // The button turns disabled, which would drop focus to <body>.
+    focusHeading();
+    setFilling(true);
+    try {
+      const { variant, message } = autoFillMessage(await requirementsApi.autoFill(eventId));
+      toast[variant](message);
+    } catch (err) {
+      toast.error(err.message || "Failed to auto-fill");
+    }
+    await load();
+    setFilling(false);
+  };
+
   return (
     <section className="not-dark:shadow rounded-xl border border-gray-300 bg-white p-6 dark:border-neutral-700/50 dark:bg-neutral-800/50">
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className={`mb-4 text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-neutral-400 ${focusRing}`}
-      >
-        Requirements
-      </h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className={`text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-neutral-400 ${focusRing}`}
+        >
+          Requirements
+        </h2>
+        {status === LOAD_STATUS.READY && (
+          // The negative margin keeps the taller button from pushing the content below the heading down.
+          <button
+            type="button"
+            disabled={filling || !hasGearWindow || !anyShort}
+            onClick={handleAutoFill}
+            className={`-my-2.5 ml-auto ${secondaryButton}`}
+          >
+            {filling ? "Filling..." : "Auto-fill"}
+          </button>
+        )}
+      </div>
 
       {status === LOAD_STATUS.LOADING && <LoadingSpinner label="Loading requirements..." />}
 

@@ -9,6 +9,7 @@ export const requirementsApi = {
   create: (eventId, body) => lines(eventId).create(body),
   update: (eventId, lineId, body) => lines(eventId).update(lineId, body),
   remove: (eventId, lineId) => lines(eventId).remove(lineId),
+  autoFill: (eventId) => resource(`events/${eventId}/requirements/auto-fill`).create(),
   candidates: (eventId, lineId, options) => lines(eventId).get(`${lineId}/candidates`, options),
   setReservation: (eventId, lineId, assetId, quantity) =>
     reservations(eventId, lineId).update(assetId, { quantity }),

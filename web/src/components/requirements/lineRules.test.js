@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetLabel, lineStatus, parseQuantity, quantityToSet, stillShort } from "./lineRules";
+import { assetLabel, autoFillMessage, lineStatus, parseQuantity, quantityToSet, stillShort } from "./lineRules";
 
 const line = (over = {}) => ({ quantity: 4, covered: 2, overbooked: false, ...over });
 
@@ -27,6 +27,20 @@ describe("stillShort", () => {
   });
   it("never goes below zero", () => {
     expect(stillShort(line({ covered: 6 }))).toBe(0);
+  });
+});
+
+describe("autoFillMessage", () => {
+  it.each([
+    [14, 0, "success", "Reserved 14 items. No line is short."],
+    [1, 0, "success", "Reserved 1 item. No line is short."],
+    [14, 2, "warning", "Reserved 14 items. 2 lines still short."],
+    [1, 1, "warning", "Reserved 1 item. 1 line still short."],
+    [0, 2, "warning", "Nothing free to reserve. 2 lines still short."],
+    [0, 1, "warning", "Nothing free to reserve. 1 line still short."],
+    [0, 0, "info", "Nothing to reserve. No line is short."],
+  ])("reports %i reserved and %i short", (reserved, linesShort, variant, message) => {
+    expect(autoFillMessage({ reserved, linesShort })).toEqual({ variant, message });
   });
 });
 

@@ -1,6 +1,7 @@
 import { subtreeIds } from './categoryTree.js';
 
-// Prisma filter for the assets that can fill a line; the one definition of "fits".
+// Prisma filter for the assets a planner can pick for a line. Auto-fill has its own stricter rule
+// (planAutoFill in autoFill.js: no substitutes), so a change to what fits belongs in both.
 // Category line: any asset in the category's subtree. Asset line: that asset, or a substitute from
 // the subtree of its category (a substitute is the planner's choice, never automatic).
 // line: { categoryId, assetId, asset: { categoryId } | null }. categories: [{ id, parentId }].

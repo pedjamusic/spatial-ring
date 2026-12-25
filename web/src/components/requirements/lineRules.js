@@ -13,6 +13,19 @@ export function stillShort(line) {
   return Math.max(0, line.quantity - line.covered);
 }
 
+// What one auto-fill run did: units newly reserved, and lines still short afterwards.
+export function autoFillMessage({ reserved, linesShort }) {
+  const short = linesShort
+    ? `${linesShort} ${linesShort === 1 ? "line" : "lines"} still short.`
+    : "No line is short.";
+  if (reserved) {
+    const items = `${reserved} ${reserved === 1 ? "item" : "items"}`;
+    return { variant: linesShort ? "warning" : "success", message: `Reserved ${items}. ${short}` };
+  }
+  if (linesShort) return { variant: "warning", message: `Nothing free to reserve. ${short}` };
+  return { variant: "info", message: `Nothing to reserve. ${short}` };
+}
+
 export function lineStatus(line, hasGearWindow) {
   if (line.covered === 0) return { label: "Nothing reserved", variant: "red" };
   if (!hasGearWindow) return { label: "No dates", variant: "red" };

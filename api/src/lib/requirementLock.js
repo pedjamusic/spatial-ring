@@ -14,3 +14,19 @@ export async function lockAsset(tx, assetId) {
   const rows = await tx.$queryRaw`SELECT "id" FROM "Asset" WHERE "id" = ${assetId} FOR UPDATE`;
   return rows.length > 0;
 }
+
+// Auto-fill takes many rows at once. One statement per table, in id order, so two calls that want
+// the same rows queue up instead of deadlocking. Both return the locked ids.
+//
+// The event row comes first: deleting an event locks it, then its lines in stored order, which
+// could deadlock with the id order used here. SHARE makes the delete wait and still lets lines be added.
+export async function lockEventLines(tx, eventId) {
+  await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId} FOR SHARE`;
+  const rows = await tx.$queryRaw`SELECT "id" FROM "EventRequirement" WHERE "eventId" = ${eventId} ORDER BY "id" FOR UPDATE`;
+  return rows.map((row) => row.id);
+}
+
+export async function lockAssets(tx, { categoryIds, assetIds }) {
+  const rows = await tx.$queryRaw`SELECT "id" FROM "Asset" WHERE "categoryId" = ANY(${categoryIds}) OR "id" = ANY(${assetIds}) ORDER BY "id" FOR UPDATE`;
+  return rows.map((row) => row.id);
+}

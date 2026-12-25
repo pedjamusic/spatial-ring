@@ -20,6 +20,15 @@ const LOWERED_COUNT = 1;
 const RACE_LOWERED_QUANTITY = 2;
 const RACE_ROUNDS = 3;
 const OTHER_EVENT_HOLDS = 4;
+const SMALL_STOCK = 2;
+const LARGE_STOCK = 8;
+const BIG_LINE_QUANTITY = 11;
+const NEAR_VISIT_ORDER = 1;
+const FAR_VISIT_ORDER = 2;
+const AUTO_FILL_ASSETS = 3;
+const AUTO_FILL_RACE_ROUNDS = 5;
+// Long enough for a request to reach the row it has to wait for.
+const LOCK_WAIT_MS = 100;
 const INVALID_QUANTITIES = [0, -1, 1.5, 'abc', null];
 // June 2027, whole days at 00:00 UTC. Windows are [start, end + 1 day).
 const day = (n) => new Date(Date.UTC(2027, 5, n));
@@ -28,7 +37,7 @@ const SHOW_DATES = { startsAt: day(10), endsAt: day(12) };
 describe('Event reservations API', () => {
   let auth;
   // Ids this file created; cleanup deletes only these because test files share one database.
-  const created = { requirements: [], events: [], assets: [], categories: [] };
+  const created = { requirements: [], events: [], assets: [], categories: [], warehouses: [], users: [] };
 
   beforeAll(async () => {
     auth = await login();
@@ -36,7 +45,7 @@ describe('Event reservations API', () => {
 
   // Children first: the foreign keys are RESTRICT. Reservations go with their requirement (cascade).
   afterEach(async () => {
-    const { requirements, events, assets, categories } = created;
+    const { requirements, events, assets, categories, warehouses, users } = created;
     await prisma.reservation.deleteMany({
       where: { OR: [{ requirementId: { in: requirements } }, { assetId: { in: assets } }, { requirement: { eventId: { in: events } } }] },
     });
@@ -45,6 +54,8 @@ describe('Event reservations API', () => {
     });
     await prisma.event.deleteMany({ where: { id: { in: events } } });
     await prisma.asset.deleteMany({ where: { id: { in: assets } } });
+    await prisma.warehouse.deleteMany({ where: { id: { in: warehouses } } });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
     // Children before parents.
     await prisma.assetCategory.deleteMany({ where: { id: { in: categories }, parentId: { not: null } } });
     await prisma.assetCategory.deleteMany({ where: { id: { in: categories } } });
@@ -86,8 +97,8 @@ describe('Event reservations API', () => {
   const coveredOf = async (lineId) => (await stored(lineId)).reduce((sum, r) => sum + r.quantity, 0);
 
   // A category line with one asset in it, on a dated event.
-  async function categoryScene() {
-    const event = await makeEvent();
+  async function categoryScene(dates) {
+    const event = await makeEvent(dates);
     const category = await makeCategory();
     const asset = await makeAsset({ categoryId: category.id });
     const line = await makeLine(event.id, { categoryId: category.id });
@@ -322,6 +333,252 @@ describe('Event reservations API', () => {
         const finalLine = await prisma.eventRequirement.findUniqueOrThrow({ where: { id: line.id } });
         expect(await coveredOf(line.id)).toBeLessThanOrEqual(finalLine.quantity);
       }
+    });
+  });
+
+  describe('auto-fill', () => {
+    const autoFill = (eventId) => request(app).post(`/api/events/${eventId}/requirements/auto-fill`).set(auth);
+    // Stored rows of a line as { assetId: quantity }.
+    const holdings = async (lineId) => Object.fromEntries((await stored(lineId)).map((r) => [r.assetId, r.quantity]));
+    const assetTotal = async (assetId) => (await prisma.reservation.findMany({ where: { assetId } }))
+      .reduce((sum, r) => sum + r.quantity, 0);
+
+    async function makeWarehouse(visitOrder) {
+      const warehouse = await prisma.warehouse.create({ data: { name: unique('Res storage'), visitOrder } });
+      created.warehouses.push(warehouse.id);
+      return warehouse;
+    }
+
+    it('fills a category line and an asset line', async () => {
+      const { event, asset, line } = await categoryScene();
+      const wanted = await makeAsset();
+      const assetLine = await makeLine(event.id, { assetId: wanted.id }, SECOND_COUNT);
+
+      const response = await autoFill(event.id);
+
+      expect(response.status).toBe(HTTP_OK);
+      expect(response.body).toEqual({ reserved: LINE_QUANTITY + SECOND_COUNT, linesShort: 0 });
+      expect(await holdings(line.id)).toEqual({ [asset.id]: LINE_QUANTITY });
+      expect(await holdings(assetLine.id)).toEqual({ [wanted.id]: SECOND_COUNT });
+      const tester = await prisma.user.findUniqueOrThrow({ where: { email: TESTER_EMAIL } });
+      const rows = [...await stored(line.id), ...await stored(assetLine.id)];
+      expect(rows.map((r) => r.createdById)).toEqual([tester.id, tester.id]);
+    });
+
+    it('fills an asset line before an older category line that could take its item', async () => {
+      const event = await makeEvent();
+      const category = await makeCategory();
+      // The wanted item has the most free, so the broad line would take it if it went first.
+      const wanted = await makeAsset({ categoryId: category.id, quantity: STOCK });
+      const other = await makeAsset({ categoryId: category.id, quantity: LINE_QUANTITY });
+      const broad = await makeLine(event.id, { categoryId: category.id });
+      const exact = await makeLine(event.id, { assetId: wanted.id }, STOCK);
+
+      const response = await autoFill(event.id);
+
+      expect(response.body).toEqual({ reserved: LINE_QUANTITY + STOCK, linesShort: 0 });
+      expect(await holdings(exact.id)).toEqual({ [wanted.id]: STOCK });
+      expect(await holdings(broad.id)).toEqual({ [other.id]: LINE_QUANTITY });
+    });
+
+    it('fills a child-category line before an older parent-category line', async () => {
+      const event = await makeEvent();
+      const parent = await makeCategory();
+      const child = await makeCategory(parent.id);
+      const nested = await makeAsset({ categoryId: child.id, quantity: STOCK });
+      const loose = await makeAsset({ categoryId: parent.id, quantity: LINE_QUANTITY });
+      const broad = await makeLine(event.id, { categoryId: parent.id });
+      const narrow = await makeLine(event.id, { categoryId: child.id }, STOCK);
+
+      const response = await autoFill(event.id);
+
+      expect(response.body).toEqual({ reserved: LINE_QUANTITY + STOCK, linesShort: 0 });
+      expect(await holdings(narrow.id)).toEqual({ [nested.id]: STOCK });
+      expect(await holdings(broad.id)).toEqual({ [loose.id]: LINE_QUANTITY });
+    });
+
+    it('takes one asset with enough free over several smaller ones', async () => {
+      const event = await makeEvent();
+      const category = await makeCategory();
+      await makeAsset({ categoryId: category.id, quantity: SMALL_STOCK });
+      await makeAsset({ categoryId: category.id, quantity: SMALL_STOCK });
+      const large = await makeAsset({ categoryId: category.id, quantity: LARGE_STOCK });
+      const line = await makeLine(event.id, { categoryId: category.id });
+
+      await autoFill(event.id);
+
+      expect(await holdings(line.id)).toEqual({ [large.id]: LINE_QUANTITY });
+    });
+
+    it('spills a line bigger than any asset over to the next one', async () => {
+      const event = await makeEvent();
+      const category = await makeCategory();
+      const small = await makeAsset({ categoryId: category.id, quantity: SMALL_STOCK });
+      const large = await makeAsset({ categoryId: category.id, quantity: LARGE_STOCK });
+      const medium = await makeAsset({ categoryId: category.id, quantity: STOCK });
+      const line = await makeLine(event.id, { categoryId: category.id }, BIG_LINE_QUANTITY);
+
+      const response = await autoFill(event.id);
+
+      expect(response.body).toEqual({ reserved: BIG_LINE_QUANTITY, linesShort: 0 });
+      expect(await holdings(line.id)).toEqual({ [large.id]: LARGE_STOCK, [medium.id]: BIG_LINE_QUANTITY - LARGE_STOCK });
+      expect(await assetTotal(small.id)).toBe(0);
+    });
+
+    // Names are chosen so that the name tie-break alone would pick the wrong asset.
+    it.each([
+      ['the lower visit order', FAR_VISIT_ORDER],
+      ['a resting location over none', null],
+    ])('breaks equal free stock by %s', async (_, losingOrder) => {
+      const event = await makeEvent();
+      const category = await makeCategory();
+      const near = await makeWarehouse(NEAR_VISIT_ORDER);
+      const losingPlace = losingOrder === null ? null : await makeWarehouse(losingOrder);
+      await makeAsset({ name: unique('A'), categoryId: category.id, restingLocationId: losingPlace?.id ?? null });
+      const winner = await makeAsset({ name: unique('B'), categoryId: category.id, restingLocationId: near.id });
+      const line = await makeLine(event.id, { categoryId: category.id });
+
+      await autoFill(event.id);
+
+      expect(await holdings(line.id)).toEqual({ [winner.id]: LINE_QUANTITY });
+    });
+
+    it('tops up the asset the line holds and keeps who reserved it', async () => {
+      const { event, category, asset: held, line } = await categoryScene();
+      await makeAsset({ categoryId: category.id, quantity: LARGE_STOCK });
+      const colleague = await prisma.user.create({
+        data: { name: 'Colleague', email: `${randomUUID()}@example.com`, passwordHash: 'unused' },
+      });
+      created.users.push(colleague.id);
+      await prisma.reservation.create({
+        data: { requirementId: line.id, assetId: held.id, quantity: LOWERED_COUNT, createdById: colleague.id },
+      });
+
+      const response = await autoFill(event.id);
+
+      expect(response.body).toEqual({ reserved: LINE_QUANTITY - LOWERED_COUNT, linesShort: 0 });
+      expect(await stored(line.id)).toEqual([
+        expect.objectContaining({ assetId: held.id, quantity: LINE_QUANTITY, createdById: colleague.id }),
+      ]);
+    });
+
+    it('never substitutes on an asset line, and counts it as short', async () => {
+      const event = await makeEvent();
+      const category = await makeCategory();
+      const wanted = await makeAsset({ categoryId: category.id, quantity: SMALL_STOCK });
+      const substitute = await makeAsset({ categoryId: category.id });
+      const line = await makeLine(event.id, { assetId: wanted.id });
+
+      const response = await autoFill(event.id);
+
+      expect(response.body).toEqual({ reserved: SMALL_STOCK, linesShort: 1 });
+      expect(await holdings(line.id)).toEqual({ [wanted.id]: SMALL_STOCK });
+      expect(await assetTotal(substitute.id)).toBe(0);
+    });
+
+    it('skips gear held by an overlapping event and Maintenance gear', async () => {
+      const { event, category, asset, line } = await categoryScene();
+      const broken = await makeAsset({ categoryId: category.id, quantity: LARGE_STOCK, status: 'Maintenance' });
+      const other = await makeEvent({ startsAt: day(11), endsAt: day(13) });
+      const otherLine = await makeLine(other.id, { categoryId: category.id });
+      await put(other.id, otherLine.id, asset.id, OTHER_EVENT_HOLDS);
+
+      const response = await autoFill(event.id);
+
+      expect(response.body).toEqual({ reserved: STOCK - OTHER_EVENT_HOLDS, linesShort: 1 });
+      expect(await holdings(line.id)).toEqual({ [asset.id]: STOCK - OTHER_EVENT_HOLDS });
+      expect(await assetTotal(broken.id)).toBe(0);
+    });
+
+    it('reserves nothing and changes no row on a second call', async () => {
+      const { event, line } = await categoryScene();
+      await autoFill(event.id);
+      const before = await stored(line.id);
+
+      const response = await autoFill(event.id);
+
+      expect(response.body).toEqual({ reserved: 0, linesShort: 0 });
+      expect(await stored(line.id)).toEqual(before);
+    });
+
+    it('404s an unknown event', async () => {
+      const response = await autoFill(UNKNOWN_ID);
+      expect(response.status).toBe(HTTP_NOT_FOUND);
+      expect(response.body.error).toBe('Event not found');
+    });
+
+    it('409s an event without dates and stores nothing', async () => {
+      const { event, line } = await categoryScene({});
+
+      const response = await autoFill(event.id);
+
+      expect(response.status).toBe(HTTP_CONFLICT);
+      expect(await stored(line.id)).toHaveLength(0);
+    });
+
+    it('200s zeros for an event with no lines', async () => {
+      const event = await makeEvent();
+      const response = await autoFill(event.id);
+      expect(response.status).toBe(HTTP_OK);
+      expect(response.body).toEqual({ reserved: 0, linesShort: 0 });
+    });
+
+    it('never over-reserves when two overlapping events auto-fill at once', async () => {
+      for (let round = 0; round < AUTO_FILL_RACE_ROUNDS; round += 1) {
+        const first = await makeEvent();
+        const second = await makeEvent();
+        const category = await makeCategory();
+        const assets = [];
+        for (let i = 0; i < AUTO_FILL_ASSETS; i += 1) assets.push(await makeAsset({ categoryId: category.id }));
+        // Each event wants everything, so both reach for the same assets.
+        for (const event of [first, second]) {
+          await makeLine(event.id, { categoryId: category.id }, STOCK * AUTO_FILL_ASSETS);
+        }
+
+        const responses = await Promise.all([autoFill(first.id), autoFill(second.id)]);
+
+        expect(responses.map((r) => r.status)).toEqual([HTTP_OK, HTTP_OK]);
+        for (const asset of assets) expect(await assetTotal(asset.id)).toBeLessThanOrEqual(STOCK);
+      }
+    });
+
+    it('keeps a line within quantity when auto-fill races a reservations PUT', async () => {
+      for (let round = 0; round < AUTO_FILL_RACE_ROUNDS; round += 1) {
+        const { event, category, line } = await categoryScene();
+        // Fewer free than the first asset, so auto-fill would not choose it on its own.
+        const second = await makeAsset({ categoryId: category.id, quantity: SECOND_COUNT });
+
+        const [filled, set] = await Promise.all([autoFill(event.id), put(event.id, line.id, second.id, SECOND_COUNT)]);
+
+        expect(filled.status).toBe(HTTP_OK);
+        expect([HTTP_OK, HTTP_CONFLICT]).toContain(set.status);
+        expect(await coveredOf(line.id)).toBeLessThanOrEqual(LINE_QUANTITY);
+      }
+    });
+
+    it('does not deadlock with deleting the same event', async () => {
+      const event = await makeEvent();
+      const category = await makeCategory();
+      await makeAsset({ categoryId: category.id });
+      // Stored in the reverse of id order: the delete walks stored order, auto-fill locks in id order.
+      const lineId = (prefix) => `${prefix}-${event.id}`;
+      for (const prefix of ['c', 'b', 'a']) {
+        await makeLine(event.id, { id: lineId(prefix), categoryId: category.id }, 1);
+      }
+      const pause = () => new Promise((resolve) => { setTimeout(resolve, LOCK_WAIT_MS); });
+
+      // Holding the middle line stops both requests halfway, each with a line the other needs.
+      let filling;
+      let deleting;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "EventRequirement" WHERE "id" = ${lineId('b')} FOR UPDATE`;
+        filling = autoFill(event.id).then((r) => r.status);
+        await pause();
+        deleting = request(app).delete(`/api/events/${event.id}`).set(auth).then((r) => r.status);
+        await pause();
+      });
+
+      expect(await Promise.all([filling, deleting])).toEqual([HTTP_OK, HTTP_NO_CONTENT]);
     });
   });
 });
