@@ -30,3 +30,18 @@ export function subtreeIds(categories, rootId) {
   }
   return visited;
 }
+
+// categories: [{ id, parentId }]. Returns the top-level category above categoryId (itself when already
+// top level), or null for no category. The visited set stops corrupt data (a loop) from spinning forever.
+export function topLevelCategory(categories, categoryId) {
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const visited = new Set();
+  let top = null;
+  let current = byId.get(categoryId);
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    top = current;
+    current = byId.get(current.parentId);
+  }
+  return top;
+}

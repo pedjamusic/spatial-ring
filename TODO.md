@@ -16,7 +16,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 - [x] `🟡 medium` **Reservations API** — line and asset locked inside the transaction, so a line is never over-covered or over-booked
 - [x] `🟡 medium` **Event page requirement lines** — status colours and a one-click substitute dropdown; replaces the asset assignment endpoints and the date-blind movement sums
 - [x] `🟢 easy` **Auto-fill** — fill every line from available gear with one button
-- [ ] `🟡 medium` **Printable pull sheet** — grouped by storage visit order, then shelf
+- [x] `🟡 medium` **Printable pull sheet** — grouped by storage visit order, then shelf
 - [ ] `🟢 easy` **Type-ahead item picker** — trigram matching for model numbers and abbreviations
 
 **Milestone 2 — Suggestions without AI**

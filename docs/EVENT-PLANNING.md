@@ -1,7 +1,7 @@
 # Event Planning — Design
 
-Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page and
-auto-fill are in; the pull sheet and milestones 2 to 4 are not. Roadmap and progress live in
+Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
+auto-fill and the pull sheet are in; milestones 2 to 4 are not. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -149,8 +149,10 @@ takes both in the other order can deadlock against a reservation. Auto-fill take
 
 **Pull sheet.** Printed A4 (`@media print`). Grouped by storage (`visitOrder`), then shelf in natural order
 (`B2` before `B10`). Each row: out box, quantity, item, shelf, department (top-level category), back box.
-Storages with nothing reserved are omitted. Items with no storage or shelf go into an "Unknown location"
-group. Unfilled lines are listed at the end as "source / hire". Location means the item's home
+Storages with nothing reserved are omitted. An item reserved by several lines is one row with the total.
+Items with a storage but no shelf come last in that storage; items with no storage go into an "Unknown
+location" group at the end. Unfilled lines are listed after that as "source / hire". Overbooked items are
+named in a warning at the top. Location means the item's home
 (`restingLocation`) until milestone 3 tracks where gear actually is.
 
 ## Requirements API
@@ -168,6 +170,7 @@ item", because "category" read as adding the whole category to the event.
 | POST | `…/requirements/auto-fill` | – | 200 `{ reserved, linesShort }`: units added, lines still short | 404 event, 409 no gear window |
 | PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
 | DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
+| GET | `/api/events/:eventId/pull-sheet` | – | 200 `{ storages, shortages, hasGearWindow }`, grouped and in walking order (`eventPullSheet.js`) | 404 event |
 
 - **The target can't be changed.** A PUT with `categoryId` or `assetId` is a 400: reservations fill that
   target, so switching it would leave them filling the wrong need. Delete the line and add a new one.

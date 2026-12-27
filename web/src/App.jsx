@@ -12,6 +12,7 @@ import AdminHome from "./pages/AdminHome";
 import GenericListPage from "./pages/GenericListPage";
 import GenericFormPage from "./pages/GenericFormPage";
 import EventViewPage from "./pages/EventViewPage";
+import EventPullSheetPage from "./pages/EventPullSheetPage";
 
 import { useCrudResources } from "./components/sidebar/useCrudResources";
 
@@ -106,7 +107,10 @@ export default function App() {
                   )}
                   <Route path="new" element={<GenericFormPage {...propsFor(r)} />} />
                   {r.resourceName === "events" && (
-                    <Route path=":id" element={<EventViewPage />} />
+                    <>
+                      <Route path=":id" element={<EventViewPage />} />
+                      <Route path=":id/pull-sheet" element={<EventPullSheetPage />} />
+                    </>
                   )}
                   <Route path=":id/edit" element={<GenericFormPage {...propsFor(r)} />} />
                 </Route>

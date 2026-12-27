@@ -89,3 +89,10 @@
     width 0.2s ease,
     height 0.2s ease;
 }
+
+@media print {
+  .sidebar,
+  .sidebar-backdrop {
+    display: none;
+  }
+}

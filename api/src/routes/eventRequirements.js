@@ -4,9 +4,10 @@ import { FieldError, optionalId, optionalText } from '../lib/fields.js';
 import { MIN_QUANTITY, requiredQuantity, sumQuantities } from '../lib/coverage.js';
 import { lockAssets, lockEventLines, lockRequirementLine } from '../lib/requirementLock.js';
 import { autoFillTargets, planAutoFill } from '../lib/autoFill.js';
-import { freeQuantities } from '../lib/availability.js';
+import { freeQuantities, overbookedAssetIds } from '../lib/availability.js';
 import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
 import { fittingAssetsWhere } from '../lib/assetFit.js';
+import { ASSET_SUMMARY_SELECT, OLDEST_FIRST } from '../lib/selects.js';
 
 // Mounted at /events/:eventId/requirements, so the event id arrives in req.params.
 const router = express.Router({ mergeParams: true });
@@ -21,11 +22,6 @@ const EVENT_NOT_FOUND = 'Event not found';
 const REQUIREMENT_NOT_FOUND = 'Requirement not found';
 const TARGET_REQUIRED_ERROR = 'Give exactly one of categoryId or assetId';
 const TARGET_IMMUTABLE_ERROR = 'The category or asset of a requirement cannot be changed; delete the line and add a new one';
-
-const ASSET_SUMMARY_SELECT = { id: true, name: true, make: true, model: true };
-
-// id breaks ties between rows created in the same millisecond.
-const OLDEST_FIRST = [{ createdAt: 'asc' }, { id: 'asc' }];
 
 // One definition for every endpoint, so a line looks the same wherever it comes from.
 const LINE_SELECT = {
@@ -44,30 +40,10 @@ const LINE_SELECT = {
   },
 };
 
-// Ids of the assets this event holds in a larger quantity than is free for its window. Free is
-// counted without this event (freeQuantities clamps at 0, so including it would hide an over-booking),
-// and the event's holding is summed over all its lines: two lines of one show share the same units.
-// Maintenance assets report 0 free, so any holding of one is flagged: intended.
-async function overbookedAssetIds(eventId, window, assetIds) {
-  const [held, free] = await Promise.all([
-    prisma.reservation.groupBy({
-      by: ['assetId'],
-      where: { assetId: { in: assetIds }, requirement: { eventId } },
-      _sum: { quantity: true },
-    }),
-    freeQuantities(prisma, assetIds, window, eventId),
-  ]);
-  return new Set(held.filter((h) => h._sum.quantity > free.get(h.assetId)).map((h) => h.assetId));
-}
-
-// The one place rows become lines, for every endpoint. One availability lookup per call, and none
-// when there is nothing to check (no reservations, or an event without dates).
+// The one place rows become lines, for every endpoint. At most one availability lookup per call.
 async function toLines(event, rows) {
-  const window = gearWindow(event);
   const assetIds = [...new Set(rows.flatMap((row) => row.reservations.map((r) => r.assetId)))];
-  const overbooked = window === null || assetIds.length === 0
-    ? new Set()
-    : await overbookedAssetIds(event.id, window, assetIds);
+  const overbooked = await overbookedAssetIds(prisma, event.id, gearWindow(event), assetIds);
   return rows.map((row) => ({
     ...row,
     covered: sumQuantities(row.reservations),

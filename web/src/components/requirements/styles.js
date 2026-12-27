@@ -9,4 +9,12 @@ export const primaryButton = `${BUTTON} ${focusRing} shadow-glow border-blue-600
 
 export const dangerButton = `${BUTTON} ${focusRing} border-red-300 bg-white text-red-700 hover:bg-red-50 dark:border-red-900 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-neutral-800`;
 
+export const card =
+  "not-dark:shadow rounded-xl border border-gray-300 bg-white p-6 dark:border-neutral-700/50 dark:bg-neutral-800/50";
+
+// On paper the card's box is wasted ink and width, and a border splits badly at a page break.
+export const sheetCard = `${card} print:rounded-none print:border-0 print:p-0 print:shadow-none`;
+
+export const sectionHeading = "text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-neutral-400";
+
 export const labelText = "text-sm text-gray-700 dark:text-neutral-200";

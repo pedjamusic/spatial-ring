@@ -5,10 +5,10 @@ import { AppSidebar } from "../components/sidebar/AppSidebar";
 export function DashboardLayout() {
   return (
     <SidebarProvider>
-      <div className="dashboard-layout flex">
+      <div className="dashboard-layout flex print:block">
         <AppSidebar />
-        <main className="dashboard-main w-full min-w-0 flex-1 py-4">
-          <div className="dashboard-content px-4 lg:px-6">
+        <main className="dashboard-main w-full min-w-0 flex-1 py-4 print:p-0">
+          <div className="dashboard-content px-4 lg:px-6 print:p-0">
             <Outlet />
           </div>
         </main>

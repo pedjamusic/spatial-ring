@@ -6,6 +6,7 @@ import { lockAsset, lockRequirementLine } from '../lib/requirementLock.js';
 import { freeQuantities } from '../lib/availability.js';
 import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
 import { fittingAssetsWhere } from '../lib/assetFit.js';
+import { ASSET_SUMMARY_SELECT, OLDEST_FIRST } from '../lib/selects.js';
 
 // Mounted at /events/:eventId/requirements/:requirementId/reservations, so both ids arrive in req.params.
 const router = express.Router({ mergeParams: true });
@@ -27,7 +28,7 @@ const RESERVATION_SELECT = {
   quantity: true,
   createdById: true,
   createdAt: true,
-  asset: { select: { id: true, name: true, make: true, model: true } },
+  asset: { select: ASSET_SUMMARY_SELECT },
 };
 
 // Boundary parser: the body is only { quantity }. Sends the 400 itself and returns null for bad
@@ -51,8 +52,7 @@ router.get('/', async (req, res) => {
   const rows = await prisma.reservation.findMany({
     where: { requirementId },
     select: RESERVATION_SELECT,
-    // id breaks ties between rows created in the same millisecond.
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    orderBy: OLDEST_FIRST,
   });
   res.json({ data: rows });
 });

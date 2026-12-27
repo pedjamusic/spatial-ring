@@ -8,6 +8,11 @@ export function sumQuantities(reservations) {
   return reservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
 }
 
+// Units a line still needs: what auto-fill tries to reserve and the pull sheet lists to source or hire.
+export function stillShort(line) {
+  return line.quantity - sumQuantities(line.reservations);
+}
+
 export function requiredQuantity(value) {
   const quantity = optionalInt(value, 'Quantity');
   if (quantity === undefined || quantity < MIN_QUANTITY) {

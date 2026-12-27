@@ -2,13 +2,11 @@
 // lines: [{ id, categoryId, assetId, quantity, reservations }], oldest first.
 // categories: [{ id, parentId }].
 import { subtreeIds } from './categoryTree.js';
-import { sumQuantities } from './coverage.js';
+import { stillShort } from './coverage.js';
 
 // An asset with no resting location goes after every asset that has one.
 const NO_VISIT_ORDER = Number.MAX_SAFE_INTEGER;
 const visitOrder = (asset) => asset.restingLocation?.visitOrder ?? NO_VISIT_ORDER;
-
-const stillShort = (line) => line.quantity - sumQuantities(line.reservations);
 
 // What the short lines could be filled from, so the route knows which assets to lock.
 export function autoFillTargets(lines, categories) {

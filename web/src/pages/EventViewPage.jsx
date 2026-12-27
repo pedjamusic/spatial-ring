@@ -4,22 +4,11 @@ import { PageHeader } from "../components/layout/PageHeader";
 import { H1 } from "../components/typography/H1";
 import LoadingSpinner from "../components/LoadingSpinner";
 import RequirementLines from "../components/requirements/RequirementLines";
+import { card, sectionHeading } from "../components/requirements/styles";
 import { resource } from "../lib/api";
 import { toast } from "../lib/toast";
+import { formatDateTime } from "../lib/formatDateTime";
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from "../lib/formFieldValues";
-
-function formatDateTime(value) {
-  if (!value) return "Not set";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Invalid date";
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function getDurationLabel(startsAt, endsAt) {
   if (!startsAt || !endsAt) return "Not set";
@@ -186,9 +175,9 @@ export default function EventViewPage() {
         </div>
       </div>
 
-      <section className="not-dark:shadow rounded-xl border border-gray-300 bg-white p-6 dark:border-neutral-700/50 dark:bg-neutral-800/50">
+      <section className={card}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-neutral-400">
+          <h2 className={sectionHeading}>
             View Event Details
           </h2>
           {isEditingDetails ? (

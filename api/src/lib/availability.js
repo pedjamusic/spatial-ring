@@ -44,3 +44,22 @@ export async function freeQuantities(db, assetIds, window, excludeEventId) {
   }
   return free;
 }
+
+// Ids of the assets this event holds in a larger quantity than is free for its window. Free is
+// counted without this event (freeQuantities clamps at 0, so including it would hide an over-booking),
+// and the event's holding is summed over all its lines: two lines of one show share the same units.
+// Maintenance assets report 0 free, so any holding of one is flagged: intended.
+// Empty without a lookup when there is nothing to check: no reservations, or an event without dates (null window).
+export async function overbookedAssetIds(db, eventId, window, assetIds) {
+  if (window === null || assetIds.length === 0) return new Set();
+
+  const [held, free] = await Promise.all([
+    db.reservation.groupBy({
+      by: ['assetId'],
+      where: { assetId: { in: assetIds }, requirement: { eventId } },
+      _sum: { quantity: true },
+    }),
+    freeQuantities(db, assetIds, window, eventId),
+  ]);
+  return new Set(held.filter((h) => h._sum.quantity > free.get(h.assetId)).map((h) => h.assetId));
+}

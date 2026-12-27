@@ -153,7 +153,7 @@ export function AppToastRegion() {
   return (
     <ToastRegion
       queue={toastQueue}
-      className="fixed right-5 bottom-5 z-50 flex max-w-xs flex-col gap-2"
+      className="fixed right-5 bottom-5 z-50 flex max-w-xs flex-col gap-2 print:hidden"
     >
       {({ toast }) => <Toast toast={toast} />}
     </ToastRegion>
