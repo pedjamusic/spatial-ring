@@ -222,7 +222,7 @@ names the reservation.
 
 Two separate problems:
 
-1. **Which item does this phrase mean?** This is matching: trigram type-ahead first, embeddings later.
+1. **Which item does this phrase mean?** This is matching: simple type-ahead first (built), embeddings later.
 2. **How many, and what comes with it?** Vectors can't answer this. The answers come from:
    - kits, written once by the planner
    - accessory rules (per wedge: 1 Speakon, 1 power cable)
@@ -233,8 +233,10 @@ The AI draft is constrained to existing categories and uses kits as examples. It
 for the planner to accept. It never reserves anything. Kits come before AI because there is no usage
 history to learn from yet.
 
-Item names are model numbers and abbreviations (`SM58`, `SM-58`, `QL1`), so `pg_trgm` likely suits
-type-ahead better than full-text stemming. Test it against real asset names first.
+Item names are model numbers and abbreviations (`SM58`, `SM-58`, `QL1`). The type-ahead matches them in
+the browser (`web/src/lib/matchesTyped.js`): it ignores spaces, punctuation, capitals and accents, and each
+typed word must appear in the name or match the first letters of its words. `pg_trgm` was tried on 18 sample
+names and dropped: it ranked SM57 above SM-58, tied 3-pin with 5-pin, and found no moving heads for `mh`.
 
 ## Out of scope
 
