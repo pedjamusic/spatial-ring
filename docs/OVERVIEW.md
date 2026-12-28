@@ -14,7 +14,7 @@ Express.js + Prisma + PostgreSQL
 
 Database (api/prisma/schema.prisma)
 
-Core models: User, Asset, Warehouse, AssetCategory, Event, EventLocation, Movement. Key enums: AssetStatus (Ready/Stored/InUse/Maintenance), MovementType.
+Core models: User, Asset, Warehouse, AssetCategory, Event, EventLocation, EventRequirement, Reservation, Kit, KitLine, Movement. Key enums: AssetStatus (Ready/Stored/InUse/Maintenance), MovementType.
 
 Movements track asset transitions between warehouses and events, linking assets, events, and users.
 

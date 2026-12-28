@@ -76,6 +76,7 @@ model AssetCategory {
   // Reverse relation
   assets Asset[]
   requirements EventRequirement[]
+  kitLines KitLine[]
 }
 
 model Asset {
@@ -104,6 +105,7 @@ model Asset {
   movements Movement[]
   requirements EventRequirement[]
   reservations Reservation[]
+  kitLines KitLine[]
 
   @@index([status])
   @@index([restingLocationId])
@@ -195,4 +197,30 @@ model Reservation {
 
   @@unique([requirementId, assetId])
   @@index([assetId])
+}
+
+// A reusable requirement list.
+model Kit {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  notes     String?
+  createdAt DateTime  @default(now())
+  lines     KitLine[]
+}
+
+// Its CHECK constraints live in prisma/migrations/20261228120000_kits/migration.sql because Prisma doesn't model them.
+model KitLine {
+  id         String         @id @default(cuid())
+  kitId      String
+  kit        Kit            @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  // Exactly one of categoryId / assetId, as on EventRequirement.
+  categoryId String?
+  category   AssetCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assetId    String?
+  asset      Asset?         @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  quantity   Int
+  notes      String?
+  createdAt  DateTime       @default(now())
+
+  @@index([kitId])
 }

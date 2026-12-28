@@ -1,8 +1,8 @@
 import { FieldError, optionalInt } from './fields.js';
 
-// Shared by the requirements and reservations routes so a line's quantity and `covered`
+// Shared by the requirement, reservation and kit line routes so a line's quantity and `covered`
 // are parsed and summed by one definition.
-export const MIN_QUANTITY = 1;
+const MIN_QUANTITY = 1;
 
 export function sumQuantities(reservations) {
   return reservations.reduce((sum, reservation) => sum + reservation.quantity, 0);

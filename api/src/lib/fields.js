@@ -1,4 +1,4 @@
-// Request-body field parsers. Rule for all of them: an omitted field (undefined)
+// Request-body field parsers. Rule for the optional ones: an omitted field (undefined)
 // stays undefined, so Prisma skips it and a PUT keeps the stored value.
 
 const POSTGRES_INT_MIN = -2147483648;
@@ -6,6 +6,25 @@ const POSTGRES_INT_MAX = 2147483647;
 const WHOLE_NUMBER_PATTERN = /^-?\d+$/;
 
 export class FieldError extends Error {}
+
+const HTTP_BAD_REQUEST = 400;
+
+// Sends the 400 itself and returns null for bad input; anything else is a bug and propagates
+// to the app error handler (500).
+export function parseOrReject(res, parse) {
+  try {
+    return parse();
+  } catch (error) {
+    if (!(error instanceof FieldError)) throw error;
+    res.status(HTTP_BAD_REQUEST).json({ error: error.message });
+    return null;
+  }
+}
+
+export function requiredText(value, label) {
+  if (typeof value === 'string' && value.trim() !== '') return value.trim();
+  throw new FieldError(`${label} is required`);
+}
 
 export function optionalText(value, label) {
   if (value === undefined || value === null) return value;

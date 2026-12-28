@@ -20,7 +20,9 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 - [x] `🟢 easy` **Type-ahead item picker** — in-browser matching for model numbers and abbreviations
 
 **Milestone 2 — Suggestions without AI**
-- [ ] `🔴 large` **Kits** — reusable requirement lists, applied to an event in one step
+- [x] `🟢 easy` **Kits: storage and API** — reusable requirement lists; tables, endpoints and line rules shared with events
+- [ ] `🟡 medium` **Kits page** — create, rename and delete a kit and edit its lines, with the event page's item picker
+- [ ] `🟢 easy` **Add a kit to an event** — copies every line of a kit into the event's requirements in one step
 - [ ] `🟡 medium` **Accessory rules** — e.g. per wedge: 1 Speakon, 1 power cable
 - [ ] `🟢 easy` **Copy requirements from a past event**
 

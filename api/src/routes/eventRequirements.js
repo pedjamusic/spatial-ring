@@ -1,13 +1,14 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
-import { FieldError, optionalId, optionalText } from '../lib/fields.js';
-import { MIN_QUANTITY, requiredQuantity, sumQuantities } from '../lib/coverage.js';
+import { parseOrReject } from '../lib/fields.js';
+import { missingTargetError, parseLineChanges, parseNewLine } from '../lib/lineBody.js';
+import { sumQuantities } from '../lib/coverage.js';
 import { lockAssets, lockEventLines, lockRequirementLine } from '../lib/requirementLock.js';
 import { autoFillTargets, planAutoFill } from '../lib/autoFill.js';
 import { freeQuantities, overbookedAssetIds } from '../lib/availability.js';
 import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
 import { fittingAssetsWhere } from '../lib/assetFit.js';
-import { ASSET_SUMMARY_SELECT, OLDEST_FIRST } from '../lib/selects.js';
+import { ASSET_SUMMARY_SELECT, LINE_FIELDS_SELECT, OLDEST_FIRST } from '../lib/selects.js';
 
 // Mounted at /events/:eventId/requirements, so the event id arrives in req.params.
 const router = express.Router({ mergeParams: true });
@@ -20,20 +21,11 @@ const HTTP_CONFLICT = 409;
 
 const EVENT_NOT_FOUND = 'Event not found';
 const REQUIREMENT_NOT_FOUND = 'Requirement not found';
-const TARGET_REQUIRED_ERROR = 'Give exactly one of categoryId or assetId';
-const TARGET_IMMUTABLE_ERROR = 'The category or asset of a requirement cannot be changed; delete the line and add a new one';
 
 // One definition for every endpoint, so a line looks the same wherever it comes from.
 const LINE_SELECT = {
-  id: true,
+  ...LINE_FIELDS_SELECT,
   eventId: true,
-  categoryId: true,
-  assetId: true,
-  quantity: true,
-  notes: true,
-  createdAt: true,
-  category: { select: { id: true, name: true } },
-  asset: { select: ASSET_SUMMARY_SELECT },
   reservations: {
     select: { assetId: true, quantity: true, asset: { select: ASSET_SUMMARY_SELECT } },
     orderBy: OLDEST_FIRST,
@@ -49,39 +41,6 @@ async function toLines(event, rows) {
     covered: sumQuantities(row.reservations),
     overbooked: row.reservations.some((r) => overbooked.has(r.assetId)),
   }));
-}
-
-// Boundary parser. Undefined keys mean "keep" on an update. The target (category or asset)
-// can only be chosen when creating: the reservations are tied to it.
-function parseRequirementBody(body, { creating }) {
-  const input = body ?? {};
-  const notes = optionalText(input.notes, 'Notes');
-
-  if (!creating) {
-    if (Object.hasOwn(input, 'categoryId') || Object.hasOwn(input, 'assetId')) {
-      throw new FieldError(TARGET_IMMUTABLE_ERROR);
-    }
-    const quantity = input.quantity === undefined ? undefined : requiredQuantity(input.quantity);
-    return { categoryId: undefined, assetId: undefined, quantity, notes };
-  }
-
-  // optionalId maps "" to null, so the form's empty "Select..." counts as absent.
-  const categoryId = optionalId(input.categoryId, 'Category') ?? null;
-  const assetId = optionalId(input.assetId, 'Asset') ?? null;
-  if ((categoryId === null) === (assetId === null)) throw new FieldError(TARGET_REQUIRED_ERROR);
-  return { categoryId, assetId, quantity: requiredQuantity(input.quantity), notes };
-}
-
-// Sends the 400 itself and returns null for bad input; anything else is a bug and propagates
-// to the app error handler (500).
-function parseOrReject(res, body, options) {
-  try {
-    return parseRequirementBody(body, options);
-  } catch (error) {
-    if (!(error instanceof FieldError)) throw error;
-    res.status(HTTP_BAD_REQUEST).json({ error: error.message });
-    return null;
-  }
 }
 
 // Loads the dates with the existence check, so no endpoint asks for the event twice.
@@ -156,18 +115,12 @@ router.post('/', async (req, res) => {
   const event = await findEvent(eventId);
   if (!event) return res.status(HTTP_NOT_FOUND).json({ error: EVENT_NOT_FOUND });
 
-  const parsed = parseOrReject(res, req.body, { creating: true });
+  const parsed = parseOrReject(res, () => parseNewLine(req.body));
   if (!parsed) return;
   const { categoryId, assetId, quantity, notes } = parsed;
 
-  // Checked here so the client gets a 400, not a foreign-key error from Postgres.
-  if (categoryId !== null) {
-    const category = await prisma.assetCategory.findUnique({ where: { id: categoryId }, select: { id: true } });
-    if (!category) return res.status(HTTP_BAD_REQUEST).json({ error: 'Category not found' });
-  } else {
-    const asset = await prisma.asset.findUnique({ where: { id: assetId }, select: { id: true } });
-    if (!asset) return res.status(HTTP_BAD_REQUEST).json({ error: 'Asset not found' });
-  }
+  const targetError = await missingTargetError(parsed);
+  if (targetError) return res.status(HTTP_BAD_REQUEST).json({ error: targetError });
 
   const row = await prisma.eventRequirement.create({
     data: { eventId, categoryId, assetId, quantity, notes },
@@ -241,7 +194,7 @@ router.put('/:id', async (req, res) => {
   const event = await findEvent(eventId);
   if (!event) return res.status(HTTP_NOT_FOUND).json({ error: EVENT_NOT_FOUND });
 
-  const parsed = parseOrReject(res, req.body, { creating: false });
+  const parsed = parseOrReject(res, () => parseLineChanges(req.body));
   if (!parsed) return;
   const { quantity, notes } = parsed;
 

@@ -54,6 +54,10 @@
     "requirements": {
       "hidden": true,
       "hideFromColumnSettings": true
+    },
+    "kitLines": {
+      "hidden": true,
+      "hideFromColumnSettings": true
     }
   },
   "Asset": {
@@ -115,6 +119,10 @@
       "hideFromColumnSettings": true
     },
     "requirements": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "kitLines": {
       "hidden": true,
       "hideFromColumnSettings": true
     },

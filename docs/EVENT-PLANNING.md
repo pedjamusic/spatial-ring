@@ -1,7 +1,8 @@
 # Event Planning — Design
 
 Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
-auto-fill and the pull sheet are in; milestones 2 to 4 are not. Roadmap and progress live in
+auto-fill and the pull sheet are in. Of milestone 2 only the kits API is in, without screens yet;
+milestones 3 and 4 are not started. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -87,9 +88,34 @@ model Reservation {
   @@index([assetId])
   @@index([requirementId])
 }
+
+// A reusable requirement list (agreed 2026-12-28).
+model Kit {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  notes     String?
+  createdAt DateTime  @default(now())
+  lines     KitLine[]
+}
+
+model KitLine {
+  id         String   @id @default(cuid())
+  kitId      String
+  kit        Kit      @relation(fields: [kitId], references: [id], onDelete: Cascade)
+  // Exactly one of categoryId / assetId, as on EventRequirement.
+  categoryId String?
+  category   AssetCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  assetId    String?
+  asset      Asset?   @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  quantity   Int
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  @@index([kitId])
+}
 ```
 
-`Asset` and `User` gain the matching back-relations.
+`Asset`, `AssetCategory` and `User` gain the matching back-relations.
 
 ### Why it is shaped this way
 
@@ -102,6 +128,8 @@ model Reservation {
   express recursive CTEs.
 - **Two kinds of interchangeability.** Identical units are one asset with `quantity` (40× 10m XLR).
   Different items that do the same job share a category (SM58, Beta 58 → "Vocal dynamic").
+- **A kit line is its own table, not a requirement without an event.** Every reservation and availability
+  query relies on a requirement having an event; a nullable one would weaken all of them.
 
 ## Rules
 
@@ -155,6 +183,14 @@ location" group at the end. Unfilled lines are listed after that as "source / hi
 named in a warning at the top. Location means the item's home
 (`restingLocation`) until milestone 3 tracks where gear actually is.
 
+**Kits.** A kit is a named list of lines like an event's, e.g. "Small stage floor": 17 full floor pieces,
+1 half piece, 1 cable crate.
+- **Applying a kit copies its lines.** Changing the kit later never changes an event already planned.
+- **Lines are added, not merged.** An event that lists 4 truss and gets a kit with 8 has both lines; the pull
+  sheet totals what is reserved.
+- **Applying reserves nothing**, so it also works on an event without dates. Auto-fill does the reserving.
+- An asset or category used in a kit can't be deleted until its line is removed.
+
 ## Requirements API
 
 Nested under the event in `api/src/routes/eventRequirements.js`. Every response line carries `covered`
@@ -207,6 +243,23 @@ names the reservation.
   Free is counted with this event's other lines included: two lines of one show can't hold the same unit.
 - **An event without a gear window can't reserve** (409).
 - **DELETE takes no lock.** Lowering `covered` can't break either check.
+
+## Kits API
+
+Kits in `api/src/routes/kits.js`, their lines in `api/src/routes/kitLines.js`. A line is parsed and checked by
+the same code as a requirement line (`lib/lineBody.js`), so its target can't be changed here either.
+
+| Method | Path | Body | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/kits` | – | 200 paged list, by name; `search` matches the name | – |
+| GET | `/api/kits/:id` | – | 200 kit, without its lines | 404 |
+| POST | `/api/kits` | `{ name, notes? }` | 201 kit | 400, 409 name taken |
+| PUT | `/api/kits/:id` | `{ name?, notes? }` | 200 kit | 400, 404, 409 name taken |
+| DELETE | `/api/kits/:id` | – | 204 (its lines go too) | 404 |
+| GET | `/api/kits/:kitId/lines` | – | 200 `{ data: [line] }`, oldest first | 404 kit |
+| POST | `…/lines` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 kit |
+| PUT | `…/lines/:id` | `{ quantity?, notes? }` | 200 line | 400, 404 |
+| DELETE | `…/lines/:id` | – | 204 | 404 |
 
 ## Effect on existing code
 

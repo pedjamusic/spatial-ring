@@ -1,6 +1,6 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
-import { FieldError } from '../lib/fields.js';
+import { parseOrReject } from '../lib/fields.js';
 import { requiredQuantity, sumQuantities } from '../lib/coverage.js';
 import { lockAsset, lockRequirementLine } from '../lib/requirementLock.js';
 import { freeQuantities } from '../lib/availability.js';
@@ -31,18 +31,6 @@ const RESERVATION_SELECT = {
   asset: { select: ASSET_SUMMARY_SELECT },
 };
 
-// Boundary parser: the body is only { quantity }. Sends the 400 itself and returns null for bad
-// input; anything else is a bug and propagates to the app error handler (500).
-function parseOrReject(res, body) {
-  try {
-    return requiredQuantity((body ?? {}).quantity);
-  } catch (error) {
-    if (!(error instanceof FieldError)) throw error;
-    res.status(HTTP_BAD_REQUEST).json({ error: error.message });
-    return null;
-  }
-}
-
 // GET /api/events/:eventId/requirements/:requirementId/reservations
 router.get('/', async (req, res) => {
   const { eventId, requirementId } = req.params;
@@ -61,7 +49,8 @@ router.get('/', async (req, res) => {
 // Sets (not adds) how many of this asset the line holds.
 router.put('/:assetId', async (req, res) => {
   const { eventId, requirementId, assetId } = req.params;
-  const quantity = parseOrReject(res, req.body);
+  // The body is only { quantity }.
+  const quantity = parseOrReject(res, () => requiredQuantity((req.body ?? {}).quantity));
   if (quantity === null) return;
 
   // Lock order is fixed: line, then asset. The line lock keeps covered <= quantity (the requirements
