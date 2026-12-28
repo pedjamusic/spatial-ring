@@ -40,6 +40,16 @@
     "icon": "Calendar"
   },
   {
+    "title": "Kits",
+    "singular": "Kit",
+    "modelName": "Kit",
+    "resourceName": "kits",
+    "path": "kits",
+    "order": 45,
+    "enabled": true,
+    "icon": "Boxes"
+  },
+  {
     "title": "Event Locations",
     "singular": "Event Location",
     "modelName": "EventLocation",

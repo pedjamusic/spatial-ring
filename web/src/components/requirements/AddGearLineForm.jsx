@@ -4,7 +4,6 @@ import { resource } from "../../lib/api";
 import { toast } from "../../lib/toast";
 import { inputClasses } from "../../lib/formStyles";
 import ItemPicker from "./ItemPicker";
-import { requirementsApi } from "./requirementsApi";
 import { assetLabel, MIN_QUANTITY, parseQuantity } from "./lineRules";
 import { labelText, primaryButton, secondaryButton } from "./styles";
 
@@ -29,7 +28,8 @@ function KindRadio({ value, children }) {
   );
 }
 
-export default function AddRequirementForm({ eventId, onAdded }) {
+// onCreate(body) stores the line and resolves when done; onAdded runs after that.
+export default function AddGearLineForm({ onCreate, submitLabel, onAdded }) {
   const [kind, setKind] = useState(KIND.CATEGORY);
   const [targetId, setTargetId] = useState(null);
   const [quantity, setQuantity] = useState(DEFAULT_QUANTITY);
@@ -90,7 +90,7 @@ export default function AddRequirementForm({ eventId, onAdded }) {
     setSubmitting(true);
     try {
       // Exactly one of the two ids: the API rejects a line that names both.
-      await requirementsApi.create(eventId, {
+      await onCreate({
         ...(kind === KIND.ASSET ? { assetId: targetId } : { categoryId: targetId }),
         quantity: parsed,
         notes: notes.trim() || null,
@@ -102,7 +102,7 @@ export default function AddRequirementForm({ eventId, onAdded }) {
       onAdded(); // not awaited: the next line can be typed while the list refreshes
     } catch (err) {
       // The form keeps its contents so the planner can fix or resend.
-      toast.error(err.message || "Failed to add requirement");
+      toast.error(err.message || "Failed to add the line");
     } finally {
       setSubmitting(false);
     }
@@ -182,7 +182,7 @@ export default function AddRequirementForm({ eventId, onAdded }) {
 
       <div className="sm:col-span-2">
         <button type="submit" disabled={options.status !== "ready"} className={primaryButton}>
-          {submitting ? "Adding..." : "Add requirement"}
+          {submitting ? "Adding..." : submitLabel}
         </button>
       </div>
     </form>

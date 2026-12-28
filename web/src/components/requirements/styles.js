@@ -15,6 +15,9 @@ export const card =
 // On paper the card's box is wasted ink and width, and a border splits badly at a page break.
 export const sheetCard = `${card} print:rounded-none print:border-0 print:p-0 print:shadow-none`;
 
+export const emptyNote =
+  "rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300";
+
 export const sectionHeading = "text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-neutral-400";
 
 export const labelText = "text-sm text-gray-700 dark:text-neutral-200";

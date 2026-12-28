@@ -35,6 +35,12 @@ export const resourceManifest = {
     order: 40,
   },
   
+  Kit: {
+    enabled: true,
+    icon: 'Boxes',
+    order: 45,
+  },
+
   EventLocation: {
     enabled: true,
     icon: 'MapPin',

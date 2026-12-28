@@ -1,7 +1,7 @@
 # Event Planning — Design
 
 Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
-auto-fill and the pull sheet are in. Of milestone 2 only the kits API is in, without screens yet;
+auto-fill and the pull sheet are in. Of milestone 2 the kits API and the Kits page are in;
 milestones 3 and 4 are not started. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 

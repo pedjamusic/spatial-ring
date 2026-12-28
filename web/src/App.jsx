@@ -13,11 +13,19 @@ import GenericListPage from "./pages/GenericListPage";
 import GenericFormPage from "./pages/GenericFormPage";
 import EventViewPage from "./pages/EventViewPage";
 import EventPullSheetPage from "./pages/EventPullSheetPage";
+import KitPage from "./pages/KitPage";
 
 import { useCrudResources } from "./components/sidebar/useCrudResources";
 
 import { AppToastRegion } from "./components/ui/Toast";
 import { toast } from "./lib/toast";
+
+// Resources whose records have their own page at /admin/<resource>/:id; the generic list links there.
+// isForm: that page also creates (id "new") and edits, so the resource has no generic form routes.
+const DETAIL_PAGES = {
+  events: { element: <EventViewPage /> },
+  kits: { element: <KitPage />, isForm: true },
+};
 
 export default function App() {
   const { resources, loading, error } = useCrudResources();
@@ -52,6 +60,8 @@ export default function App() {
     resourceName: r.resourceName,
     uiConfig: uiConfigs[r.modelName] || {},
     titles: { singular: r.singular || r.title, plural: r.title },
+    hasDetailPage: Boolean(DETAIL_PAGES[r.resourceName]),
+    detailPageIsForm: DETAIL_PAGES[r.resourceName]?.isForm,
   });
 
   const routesReady = !loading && configsLoaded;
@@ -105,14 +115,18 @@ export default function App() {
                       }
                     />
                   )}
-                  <Route path="new" element={<GenericFormPage {...propsFor(r)} />} />
-                  {r.resourceName === "events" && (
+                  {!DETAIL_PAGES[r.resourceName]?.isForm && (
                     <>
-                      <Route path=":id" element={<EventViewPage />} />
-                      <Route path=":id/pull-sheet" element={<EventPullSheetPage />} />
+                      <Route path="new" element={<GenericFormPage {...propsFor(r)} />} />
+                      <Route path=":id/edit" element={<GenericFormPage {...propsFor(r)} />} />
                     </>
                   )}
-                  <Route path=":id/edit" element={<GenericFormPage {...propsFor(r)} />} />
+                  {DETAIL_PAGES[r.resourceName] && (
+                    <Route path=":id" element={DETAIL_PAGES[r.resourceName].element} />
+                  )}
+                  {r.resourceName === "events" && (
+                    <Route path=":id/pull-sheet" element={<EventPullSheetPage />} />
+                  )}
                 </Route>
               ))}
           </Route>

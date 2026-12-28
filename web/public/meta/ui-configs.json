@@ -257,5 +257,28 @@
       "widget": "textarea",
       "hideInTable": true
     }
+  },
+  "Kit": {
+    "_tableConfig": {
+      "defaultSort": {
+        "field": "name",
+        "direction": "ascending"
+      }
+    },
+    "id": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "createdAt": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "lines": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "notes": {
+      "hideInTable": true
+    }
   }
 }

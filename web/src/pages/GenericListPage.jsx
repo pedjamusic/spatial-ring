@@ -65,6 +65,8 @@ export default function GenericListPage({
   hideCreateButton = false,
   hideMobileCreateButton = false,
   toolbarScopeAction = null,
+  hasDetailPage = false,
+  detailPageIsForm = false,
 }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -477,12 +479,12 @@ export default function GenericListPage({
             <ModelTable
               meta={meta}
               data={tableData}
-              onEdit={(row) => navigate(`${row.id}/edit`)}
+              onEdit={(row) => navigate(detailPageIsForm ? row.id : `${row.id}/edit`)}
               onDelete={handleDelete}
               uiConfig={uiConfig}
               modelName={modelName}
               getCellLink={(row, field) => (
-                modelName === "Event" && field.name === "name"
+                hasDetailPage && field.name === "name"
                   ? `/admin/${resourceName}/${row.id}`
                   : null
               )}
