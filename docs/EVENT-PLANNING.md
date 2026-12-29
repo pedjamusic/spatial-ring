@@ -18,7 +18,7 @@ The users are a theater and sound crew who work fast and on paper. The app has t
 | | Planning | Execution |
 |---|---|---|
 | Who | One planner, before the show | The whole crew, at load-out / load-in |
-| Where | Desk: event page | Storage: printed pull sheet, later a phone checklist |
+| Where | Desk: event page | Storage: printed pull sheet or phone checklist |
 | Interaction | The app proposes, the planner fixes exceptions | Tick boxes only: no typing, no searching, no decisions |
 
 Every shortfall is resolved during planning, so nothing on the execution screen needs a decision.
@@ -209,6 +209,15 @@ Items with a storage but no shelf come last in that storage; items with no stora
 location" group at the end. Unfilled lines are listed after that as "source / hire". Overbooked items are
 named in a warning at the top. Location means the item's home
 (`restingLocation`) until milestone 3 tracks where gear actually is.
+
+**Checklist.** The pull sheet for a phone (`/admin/events/:id/checklist`), with a Load-out and a Load-in tab.
+Rows are grouped and ordered as on the sheet, and one tap on a row ticks all units of that item.
+- **It opens on Load-out** while anything is still to go out, otherwise on Load-in. It doesn't switch tabs by itself.
+- **A partly ticked row** reads "2 of 4", and a tap ticks the rest. A tap on a full row unticks it.
+- **Load-in lists only what went out**, and says how many items were never ticked out.
+- **A row shows "Saving…"** until the server answers. A tick that fails shows "Not saved" until the row is tapped
+  again or a reload shows the wanted count. There is no offline queue.
+- **Other phones' ticks arrive** on a tab change, on returning to the page and after a failed tick.
 
 **Kits.** A kit is a named list of lines like an event's, e.g. "Small stage floor": 17 full floor pieces,
 1 half piece, 1 cable crate.

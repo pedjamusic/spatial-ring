@@ -10,6 +10,8 @@ export const requirementsApi = {
   update: (eventId, lineId, body) => lines(eventId).update(lineId, body),
   remove: (eventId, lineId) => lines(eventId).remove(lineId),
   pullSheet: (eventId, options) => resource(`events/${eventId}/pull-sheet`).list(undefined, options),
+  tick: (eventId, assetId, body, options) =>
+    resource(`events/${eventId}/pull-sheet`).update(assetId, body, options),
   autoFill: (eventId) => resource(`events/${eventId}/requirements/auto-fill`).create(),
   addKit: (eventId, kitId) => resource(`events/${eventId}/requirements/add-kit`).create({ kitId }),
   copySources: (eventId, options) =>

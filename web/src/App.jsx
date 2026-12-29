@@ -13,6 +13,7 @@ import GenericListPage from "./pages/GenericListPage";
 import GenericFormPage from "./pages/GenericFormPage";
 import EventViewPage from "./pages/EventViewPage";
 import EventPullSheetPage from "./pages/EventPullSheetPage";
+import EventChecklistPage from "./pages/EventChecklistPage";
 import KitPage from "./pages/KitPage";
 
 import { useCrudResources } from "./components/sidebar/useCrudResources";
@@ -125,7 +126,10 @@ export default function App() {
                     <Route path=":id" element={DETAIL_PAGES[r.resourceName].element} />
                   )}
                   {r.resourceName === "events" && (
-                    <Route path=":id/pull-sheet" element={<EventPullSheetPage />} />
+                    <>
+                      <Route path=":id/pull-sheet" element={<EventPullSheetPage />} />
+                      <Route path=":id/checklist" element={<EventChecklistPage />} />
+                    </>
                   )}
                 </Route>
               ))}

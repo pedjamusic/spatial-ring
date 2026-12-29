@@ -78,10 +78,11 @@ export const resource = (name) => ({
       method: "POST",
       body: JSON.stringify(data),
     }),
-  update: (id, data) =>
+  update: (id, data, { signal } = {}) =>
     makeRequest(`/${name}/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
+      signal,
     }),
   remove: (id) =>
     makeRequest(`/${name}/${id}`, {

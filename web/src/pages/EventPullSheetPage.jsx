@@ -52,16 +52,21 @@ export default function EventPullSheetPage() {
       <style>{PAGE_STYLE}</style>
       <PageHeader />
 
-      <div className="flex min-w-0 items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <H1>Pull sheet</H1>
         <div className="flex shrink-0 gap-2 print:hidden">
           <Link to={`/admin/events/${id}`} state={location.state} className={secondaryButton}>
             Back to event
           </Link>
           {!failed && (
-            <button type="button" onClick={() => window.print()} className={primaryButton}>
-              Print
-            </button>
+            <>
+              <Link to={`/admin/events/${id}/checklist`} state={location.state} className={secondaryButton}>
+                Checklist
+              </Link>
+              <button type="button" onClick={() => window.print()} className={primaryButton}>
+                Print
+              </button>
+            </>
           )}
         </div>
       </div>
