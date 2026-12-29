@@ -168,8 +168,8 @@ router.put('/:id', async (req, res) => {
 // DELETE /api/assets/:id
 router.delete('/:id', async (req, res) => {
   try {
-    // Delete the row first: the database refuses when movements, requirements, reservations
-    // or kit lines exist, and the photo must survive that refusal.
+    // Delete the row first: the database refuses when movements, requirements, reservations,
+    // kit lines or accessory rules naming it as the accessory exist, and the photo must survive that refusal.
     const deletedAsset = await prisma.asset.delete({
       where: { id: req.params.id }
     })

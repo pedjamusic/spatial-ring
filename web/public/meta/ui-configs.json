@@ -126,6 +126,14 @@
       "hidden": true,
       "hideFromColumnSettings": true
     },
+    "accessoryRules": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "accessoryFor": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
     "reservations": {
       "hidden": true,
       "hideFromColumnSettings": true
@@ -279,6 +287,48 @@
     },
     "notes": {
       "hideInTable": true
+    }
+  },
+  "AccessoryRule": {
+    "columnOrder": ["asset", "accessory", "quantity", "oncePerEvent"],
+    "_tableConfig": {
+      "defaultSort": {
+        "field": "asset",
+        "direction": "ascending"
+      }
+    },
+    "id": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "createdAt": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "assetId": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "accessoryId": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "asset": {
+      "label": "Item",
+      "path": "asset.name",
+      "required": true
+    },
+    "accessory": {
+      "label": "Accessory",
+      "path": "accessory.name",
+      "required": true
+    },
+    "quantity": {
+      "label": "How many",
+      "required": true
+    },
+    "oncePerEvent": {
+      "label": "Once per event"
     }
   }
 }

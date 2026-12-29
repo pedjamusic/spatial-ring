@@ -106,6 +106,9 @@ model Asset {
   requirements EventRequirement[]
   reservations Reservation[]
   kitLines KitLine[]
+  // Rules of this item, and rules that use it as the accessory.
+  accessoryRules AccessoryRule[] @relation("AccessoryRuleItem")
+  accessoryFor   AccessoryRule[] @relation("AccessoryRuleAccessory")
 
   @@index([status])
   @@index([restingLocationId])
@@ -223,4 +226,21 @@ model KitLine {
   createdAt  DateTime       @default(now())
 
   @@index([kitId])
+}
+
+// "Each truss needs 4 couplers": what an item brings with it.
+// Its CHECK constraints live in prisma/migrations/20261229120000_accessory_rules/migration.sql because Prisma doesn't model them.
+model AccessoryRule {
+  id           String   @id @default(cuid())
+  assetId      String
+  asset        Asset    @relation("AccessoryRuleItem", fields: [assetId], references: [id], onDelete: Cascade)
+  accessoryId  String
+  accessory    Asset    @relation("AccessoryRuleAccessory", fields: [accessoryId], references: [id], onDelete: Restrict)
+  quantity     Int
+  // false: quantity per piece of the item. true: quantity once per event, however many pieces.
+  oncePerEvent Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@unique([assetId, accessoryId])
+  @@index([accessoryId])
 }

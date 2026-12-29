@@ -10,6 +10,7 @@ import eventReservationsRouter from "./eventReservations.js";
 import eventPullSheetRouter from "./eventPullSheet.js";
 import kitsRouter from "./kits.js";
 import kitLinesRouter from "./kitLines.js";
+import accessoryRulesRouter from "./accessoryRules.js";
 import movementsRouter from "./movements.js";
 import assetCategories from "./assetCategories.js";
 import eventLocations from "./eventLocations.js";
@@ -26,6 +27,7 @@ router.use("/events/:eventId/requirements/:requirementId/reservations", eventRes
 router.use("/events/:eventId/pull-sheet", eventPullSheetRouter);
 router.use("/kits", kitsRouter);
 router.use("/kits/:kitId/lines", kitLinesRouter);
+router.use("/accessoryRules", accessoryRulesRouter);
 router.use("/movements", movementsRouter);
 router.use("/assetCategories", assetCategories);
 router.use("/eventLocations", eventLocations);

@@ -113,6 +113,21 @@ model KitLine {
 
   @@index([kitId])
 }
+
+// What an item brings with it (agreed 2026-12-29): each truss needs 4 couplers.
+model AccessoryRule {
+  id           String   @id @default(cuid())
+  assetId      String
+  asset        Asset    @relation("AccessoryRuleItem", fields: [assetId], references: [id], onDelete: Cascade)
+  accessoryId  String
+  accessory    Asset    @relation("AccessoryRuleAccessory", fields: [accessoryId], references: [id], onDelete: Restrict)
+  quantity     Int
+  oncePerEvent Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@unique([assetId, accessoryId])
+  @@index([accessoryId])
+}
 ```
 
 `Asset`, `AssetCategory` and `User` gain the matching back-relations.
@@ -130,6 +145,9 @@ model KitLine {
   Different items that do the same job share a category (SM58, Beta 58 → "Vocal dynamic").
 - **A kit line is its own table, not a requirement without an event.** Every reservation and availability
   query relies on a requirement having an event; a nullable one would weaken all of them.
+- **An accessory rule names specific items, not categories.** `quantity` is per piece of the item (4 couplers
+  for each truss), or with `oncePerEvent` the whole amount however many pieces there are (1 cable crate for
+  the floor).
 
 ## Rules
 
@@ -268,6 +286,23 @@ the same code as a requirement line (`lib/lineBody.js`), so its target can't be 
 | POST | `…/lines` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 kit |
 | PUT | `…/lines/:id` | `{ quantity?, notes? }` | 200 line | 400, 404 |
 | DELETE | `…/lines/:id` | – | 204 | 404 |
+
+## Accessory rules API
+
+In `api/src/routes/accessoryRules.js`. Every rule carries `asset` and `accessory` as `{ id, name }`. Rules are
+edited on the generic Accessory Rules page.
+
+| Method | Path | Body | Success | Errors |
+|---|---|---|---|---|
+| GET | `/api/accessoryRules` | – | 200 paged list, by item then accessory name; `search` matches either name | – |
+| GET | `/api/accessoryRules/:id` | – | 200 rule | 404 |
+| POST | `/api/accessoryRules` | `{ assetId, accessoryId, quantity, oncePerEvent? }` | 201 rule | 400, 409 pair has a rule |
+| PUT | `/api/accessoryRules/:id` | `{ assetId?, accessoryId?, quantity?, oncePerEvent? }` | 200 rule | 400, 404, 409 pair has a rule |
+| DELETE | `/api/accessoryRules/:id` | – | 204 | 404 |
+
+- A 400 covers an invalid body, an unknown item or accessory, and an item named as its own accessory.
+- Deleting an item deletes its own rules. An item that another rule names as the accessory can't be deleted
+  until that rule is removed.
 
 ## Effect on existing code
 

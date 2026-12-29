@@ -32,6 +32,11 @@ export function optionalText(value, label) {
   throw new FieldError(`${label} must be text or null`);
 }
 
+export function optionalBoolean(value, label) {
+  if (value === undefined || typeof value === 'boolean') return value;
+  throw new FieldError(`${label} must be true or false`);
+}
+
 export function optionalDate(value, label) {
   if (value === undefined) return undefined;
   // A cleared date input arrives as "".

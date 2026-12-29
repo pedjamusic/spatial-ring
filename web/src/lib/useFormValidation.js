@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { isFieldRequired as checkFieldRequired } from "./fieldMapping";
+import { getFieldLabel, isFieldRequired as checkFieldRequired } from "./fieldMapping";
 import { getFieldValueKey } from "./formFieldKeys";
 
 /**
@@ -31,7 +31,7 @@ export function useFormValidation(meta, uiConfig = {}) {
       // Check for required fields
       if (required) {
         if (value === null || value === undefined || value === "") {
-          return `${field.name} is required`;
+          return `${getFieldLabel(field, uiConfig)} is required`;
         }
       }
 
@@ -58,7 +58,7 @@ export function useFormValidation(meta, uiConfig = {}) {
 
       return null; // No error
     },
-    [isFieldRequired]
+    [isFieldRequired, uiConfig]
   );
 
   // Validate all visible fields

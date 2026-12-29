@@ -41,6 +41,14 @@ export const resourceManifest = {
     order: 45,
   },
 
+  AccessoryRule: {
+    enabled: true,
+    icon: 'Cable',
+    title: 'Accessory Rules',
+    path: 'accessoryRules',
+    order: 46,
+  },
+
   EventLocation: {
     enabled: true,
     icon: 'MapPin',

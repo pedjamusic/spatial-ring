@@ -50,6 +50,16 @@
     "icon": "Boxes"
   },
   {
+    "title": "Accessory Rules",
+    "singular": "Accessory Rule",
+    "modelName": "AccessoryRule",
+    "resourceName": "accessoryRules",
+    "path": "accessoryRules",
+    "order": 46,
+    "enabled": true,
+    "icon": "Cable"
+  },
+  {
     "title": "Event Locations",
     "singular": "Event Location",
     "modelName": "EventLocation",
