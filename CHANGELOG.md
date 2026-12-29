@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.8.7] - 2026-12-29
+
+### Checklist Works Offline
+
+- Ticks on the checklist are saved on the phone first and sent when the server can be reached, also after a reload. A row shows "Waiting" until then.
+- If another phone saved a different count meanwhile, that count stays and the row says "Not saved". Nothing is overwritten unseen.
+- The phone keeps the last pull sheet of each event it opened and shows it, with its time, when the server doesn't answer.
+- An expired login no longer closes the checklist. Ticking goes on, and a bar says "Log in to send 5 ticks".
+- Every other page shows a notice with what is still on the phone, such as "3 ticks to send" or "1 tick not saved", and sends the ticks of all events from there.
+- The app itself opens without signal from a copy saved on the phone (`web/public/sw.js`), after one opening with signal. The server comes first: the copy is used after 4 seconds without an answer or on a server error. API answers, logins and photos are never copied.
+- A new release opens once all its files are on the phone. Until then the older copy opens. Chrome no longer keeps showing an old release for pages opened before.
+- Limits: an event the phone never opened needs signal, and so does logging in. A tick is recorded under whoever is logged in when it is sent, with the time of sending. iPhone Safari deletes unsent ticks after 7 days of use without opening the app, unless it is on the Home Screen.
+- Needs HTTPS and a `location = /sw.js` block in the nginx settings. `docker/nginx.conf` has it; in Coolify, paste it by hand from `docs/COOLIFY.md` before deploying. `docs/DEPLOY.md` says how to switch the saved copy off.
+- No migration and no API change.
+
 ## [0.8.6] - 2026-12-29
 
 ### Check-Out And Return Checklist
