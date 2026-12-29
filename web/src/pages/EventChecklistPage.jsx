@@ -7,6 +7,7 @@ import Checklist from "../components/requirements/Checklist";
 import LoadError from "../components/requirements/LoadError";
 import {
   getChecklist,
+  isLoginNeeded,
   isOutdated,
   isStalled,
   markOutdated,
@@ -25,6 +26,7 @@ export default function EventChecklistPage() {
   const record = useSyncExternalStore(subscribe, () => getChecklist(id));
   const stalled = useSyncExternalStore(subscribe, () => isStalled(id));
   const outdated = useSyncExternalStore(subscribe, () => isOutdated(id));
+  const loginNeeded = useSyncExternalStore(subscribe, isLoginNeeded);
   const [openedId, setOpenedId] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -78,7 +80,13 @@ export default function EventChecklistPage() {
       ) : (
         <>
           <p className="break-words text-lg font-semibold text-gray-900 dark:text-gray-100">{record.name}</p>
-          <Checklist eventId={id} checklist={record} stalled={stalled} outdated={outdated} />
+          <Checklist
+            eventId={id}
+            checklist={record}
+            stalled={stalled}
+            outdated={outdated}
+            loginNeeded={loginNeeded}
+          />
         </>
       )}
     </div>

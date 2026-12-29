@@ -229,8 +229,11 @@ Rows are grouped and ordered as on the sheet, and one tap on a row ticks all uni
 - **The phone keeps the last pull sheet** of each event it opened and shows it when the server doesn't answer, with
   "list from" and its time. It is dropped 30 days after its last load, unless ticks are still on it.
 - **Other phones' ticks arrive** on a tab change, on returning to the page and after a refused tick.
-- **Still to come:** an expired login leaves the page (the ticks stay on the phone), ticks are sent only while that
-  event's checklist is open, and the app itself doesn't open without signal.
+- **An expired login keeps the list open** when the phone has a saved one. Ticking goes on, and a bar at the bottom
+  says "Log in to send 5 ticks". After the login the page returns and sends them. Ticks are recorded under whoever
+  is logged in when they are sent. Every other page still goes to the login page.
+- **Still to come:** ticks are sent only while that event's checklist is open, and the app itself doesn't open
+  without signal.
 
 **Kits.** A kit is a named list of lines like an event's, e.g. "Small stage floor": 17 full floor pieces,
 1 half piece, 1 cable crate.

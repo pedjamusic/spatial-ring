@@ -2,8 +2,9 @@ import { config } from "../config";
 
 const BASE_URL = config.apiUrl ? `${config.apiUrl}/api` : "/api";
 
-async function handleResponse(response) {
-  if (response.status === 401) {
+async function handleResponse(response, keepPageOn401) {
+  // keepPageOn401: the caller has something to keep on screen and asks for the login itself.
+  if (response.status === 401 && !keepPageOn401) {
     localStorage.removeItem("token");
     // With the token gone, RequireAuth redirects to /login and remembers the full address to return to.
     window.location.reload();
@@ -37,7 +38,7 @@ function getAuthHeaders() {
 
 async function makeRequest(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint}`;
-  const { signal, ...rest } = options;
+  const { signal, keepPageOn401, ...rest } = options;
   const fetchConfig = {
     ...rest,
     headers: getAuthHeaders(),
@@ -45,7 +46,7 @@ async function makeRequest(endpoint, options = {}) {
   };
 
   const response = await fetch(url, fetchConfig);
-  return await handleResponse(response);
+  return await handleResponse(response, keepPageOn401);
 }
 
 function buildQuery(params) {
@@ -58,9 +59,9 @@ function buildQuery(params) {
 const MAX_PAGE_SIZE = 100;
 
 export const resource = (name) => ({
-  list: (params, { signal } = {}) => {
+  list: (params, options) => {
     const query = params ? buildQuery(params) : '';
-    return makeRequest(`/${name}${query}`, { signal });
+    return makeRequest(`/${name}${query}`, options);
   },
   // Every row, for dropdowns: page 1 reports how many more pages there are.
   listAll: async (params = {}, { signal } = {}) => {
@@ -75,17 +76,17 @@ export const resource = (name) => ({
     );
     return [first, ...rest].flatMap((result) => result.data);
   },
-  get: (id, { signal } = {}) => makeRequest(`/${name}/${id}`, { signal }),
+  get: (id, options) => makeRequest(`/${name}/${id}`, options),
   create: (data) =>
     makeRequest(`/${name}`, {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  update: (id, data, { signal } = {}) =>
+  update: (id, data, options) =>
     makeRequest(`/${name}/${id}`, {
+      ...options,
       method: "PUT",
       body: JSON.stringify(data),
-      signal,
     }),
   remove: (id) =>
     makeRequest(`/${name}/${id}`, {

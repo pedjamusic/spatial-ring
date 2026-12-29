@@ -19,19 +19,26 @@ const { server, api, toasts } = vi.hoisted(() => {
     return answer();
   }
 
+  // What every request meets before it gets anywhere.
+  function answer(options) {
+    server.options.push(options);
+    if (server.offline) throw new TypeError("Failed to fetch");
+    if (server.expired) throw fail(401, "Invalid or expired token");
+  }
+
   const api = {
-    event: async () => {
-      if (server.offline) throw new TypeError("Failed to fetch");
+    event: async (eventId, options) => {
+      answer(options);
       return { name: "Show" };
     },
-    pullSheet: async () => {
-      if (server.offline) throw new TypeError("Failed to fetch");
+    pullSheet: async (eventId, options) => {
+      answer(options);
       return { storages: [{ id: "s", name: "Shelf", items: structuredClone(server.items) }] };
     },
     // server.next scripts the coming requests, one function each.
-    tick: async (eventId, assetId, body) => {
+    tick: async (eventId, assetId, body, options) => {
       server.requests.push({ assetId, ...body });
-      if (server.offline) throw new TypeError("Failed to fetch");
+      answer(options);
       const script = server.next.shift();
       return script ? script(() => put(assetId, body), assetId) : put(assetId, body);
     },
@@ -39,6 +46,8 @@ const { server, api, toasts } = vi.hoisted(() => {
   return { server, api, toasts };
 });
 
+// lib/auth.js reads window.env when imported, and node has no window.
+vi.hoisted(() => vi.stubGlobal("window", {}));
 vi.mock("./requirementsApi", () => ({ requirementsApi: api }));
 vi.mock("../../lib/toast", () => ({ toast: { error: (message) => toasts.push(message) } }));
 
@@ -70,6 +79,12 @@ async function tick(id, direction, quantity) {
   await queue.sync(EVENT);
 }
 
+// A new login brings another token: the queue never tries a refused one again.
+function login() {
+  storage.set("token", "new");
+  server.expired = false;
+}
+
 // A page restart: the modules start over, storage stays.
 async function restart() {
   vi.resetModules();
@@ -77,7 +92,7 @@ async function restart() {
 }
 
 beforeEach(async () => {
-  Object.assign(server, { items: [], offline: false, next: [], requests: [] });
+  Object.assign(server, { items: [], offline: false, expired: false, next: [], requests: [], options: [] });
   toasts.length = 0;
   storage = new Map();
   vi.stubGlobal("localStorage", {
@@ -309,6 +324,97 @@ describe("checklist queue", () => {
 
     expect(queue.isOutdated(EVENT)).toBe(true);
     expect(ticks().mic.out.quantity).toBe(4);
+  });
+
+  it("keeps the tick waiting when the login has run out, and sends it after the next one", async () => {
+    storage.set("token", "old");
+    await open(asset("mic"));
+    server.expired = true;
+
+    await tick("mic", "out", 4);
+
+    expect(queue.isLoginNeeded()).toBe(true);
+    expect(ticks().mic.out).toMatchObject({ quantity: 4, seen: 0 });
+    expect(toasts).toEqual([]);
+
+    server.options = [];
+    await queue.sync(EVENT, { reload: true });
+    expect(server.options).toEqual([]);
+
+    login();
+    expect(queue.isLoginNeeded()).toBe(false);
+    await queue.sync(EVENT);
+
+    expect(stored("mic").out).toBe(4);
+    expect(ticks()).toEqual({});
+  });
+
+  it("keeps another phone's count after a tick and its undo were both turned away by the login", async () => {
+    await open(asset("mic"));
+    server.expired = true;
+    await tick("mic", "out", 4);
+    await tick("mic", "out", 0);
+    stored("mic").out = 4;
+
+    login();
+    server.requests = [];
+    await queue.sync(EVENT);
+
+    expect(stored("mic").out).toBe(4);
+    expect(server.requests).toEqual([]);
+    expect(ticks()).toEqual({});
+    expect(toasts).toEqual([]);
+  });
+
+  it("still knows its own unanswered count after the login turns the same count away", async () => {
+    await open(asset("mic"));
+    server.next = [lostAnswer];
+    await tick("mic", "out", 4);
+    server.expired = true;
+    await queue.sync(EVENT);
+
+    login();
+    await tick("mic", "out", 0);
+
+    expect(stored("mic").out).toBe(0);
+    expect(ticks()).toEqual({});
+    expect(toasts).toEqual([]);
+  });
+
+  it("doesn't ask for a login when a new one was made while the refused request was under way", async () => {
+    storage.set("token", "old");
+    await open(asset("mic"));
+    server.next = [
+      () => {
+        storage.set("token", "new");
+        throw Object.assign(new Error("Invalid or expired token"), { status: 401 });
+      },
+    ];
+
+    await tick("mic", "out", 4);
+
+    expect(queue.isLoginNeeded()).toBe(false);
+  });
+
+  it("asks for a login when the token is gone, as after another tab's expired one", async () => {
+    await open(asset("mic"));
+    expect(queue.isLoginNeeded()).toBe(false);
+    server.expired = true;
+
+    await tick("mic", "out", 4);
+
+    expect(queue.isLoginNeeded()).toBe(true);
+  });
+
+  it("keeps the page on an expired login only once there is a saved list", async () => {
+    const keeps = () => server.options.map((options) => options.keepPageOn401);
+    await open(asset("mic"));
+    expect(keeps()).toEqual([false, false]);
+
+    server.options = [];
+    await tick("mic", "out", 4);
+    await queue.sync(EVENT, { reload: true });
+    expect(keeps()).toEqual([true, true, true]);
   });
 
   it("puts the new counts into the saved sheet without a reload", async () => {

@@ -1,4 +1,5 @@
 // Keeps each event's checklist on the phone and sends its ticks when the server can be reached.
+import { getToken } from "../../lib/auth";
 import { REQUEST_TIMEOUT_MS } from "../../lib/connection";
 import { toast } from "../../lib/toast";
 import { allItems } from "./checklistRules";
@@ -11,6 +12,7 @@ import {
   recordTick,
   settleRefusal,
   settleSent,
+  unmarkSent,
   waitingCount,
 } from "./tickRules";
 
@@ -22,6 +24,7 @@ const KEEP_MS = 30 * DAY_MS;
 
 // Answers that turn down this very tick. Sending it again as it is won't help.
 const REFUSALS = new Set([400, 404, 409]);
+const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
@@ -38,9 +41,16 @@ const outdated = new Set();
 // eventId -> { reload, skipped, refusals, items, notSaved, done }
 const runs = new Map();
 let warnedFull = false;
+// The token the server turned down. An expired one never works again, so any other token means a new login.
+// Not null to begin with: that is what getToken() answers once the token is gone.
+let refusedToken;
 
 const keyOf = (eventId) => `${KEY_PREFIX}${eventId}`;
-const requestOptions = () => ({ signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+// With a saved list on screen an expired login mustn't take the page away. Without one, the login page is right.
+const requestOptions = (eventId) => ({
+  signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  keepPageOn401: Boolean(getChecklist(eventId)),
+});
 const emit = () => listeners.forEach((listener) => listener());
 const waitingIn = (eventId) => waitingCount(getChecklist(eventId)?.ticks ?? {});
 
@@ -67,6 +77,10 @@ export function isStalled(eventId) {
 
 export function isOutdated(eventId) {
   return outdated.has(eventId);
+}
+
+export function isLoginNeeded() {
+  return refusedToken === getToken();
 }
 
 export function markOutdated(eventId) {
@@ -109,14 +123,17 @@ function removeOldRecords(eventId) {
 
 // Answers whether a fresh sheet was saved.
 async function load(eventId) {
+  // Read before the requests go out: a login made while they are under way isn't the one refused.
+  const token = getToken();
   try {
     const [event, sheet] = await Promise.all([
-      requirementsApi.event(eventId, requestOptions()),
-      requirementsApi.pullSheet(eventId, requestOptions()),
+      requirementsApi.event(eventId, requestOptions(eventId)),
+      requirementsApi.pullSheet(eventId, requestOptions(eventId)),
     ]);
     outdated.delete(eventId);
     save(eventId, applySheet(getChecklist(eventId), { name: event.name, sheet, savedAt: Date.now() }));
   } catch (err) {
+    if (err.status === HTTP_UNAUTHORIZED) refusedToken = token;
     // Otherwise quiet: the saved sheet stays in use.
     if (err.status === HTTP_NOT_FOUND) dropEvent(eventId);
     return false;
@@ -155,14 +172,22 @@ async function settleRefusals(eventId, run) {
 
 async function send(eventId, tick, run) {
   const { assetId, direction, quantity, seen } = tick;
-  save(eventId, markSent(getChecklist(eventId), assetId, direction, quantity));
+  const before = getChecklist(eventId);
+  const marked = markSent(before, assetId, direction, quantity);
+  save(eventId, marked);
+  const token = getToken();
   try {
     const body = { direction, quantity, seen };
-    const totals = await requirementsApi.tick(eventId, assetId, body, requestOptions());
+    const totals = await requirementsApi.tick(eventId, assetId, body, requestOptions(eventId));
     stalled.delete(eventId);
     save(eventId, settleSent(getChecklist(eventId), assetId, direction, quantity, totals));
     return true;
   } catch (err) {
+    if (err.status === HTTP_UNAUTHORIZED) {
+      // Turned away unprocessed. A count noted by an earlier request without an answer stays.
+      if (marked !== before) save(eventId, unmarkSent(getChecklist(eventId), assetId, direction, quantity));
+      refusedToken = token;
+    }
     if (REFUSALS.has(err.status)) {
       // Settled together once the others are sent.
       run.refusals.push({ tick, message: err.message });
@@ -190,6 +215,8 @@ function reportNotSaved(notSaved) {
 async function runQueue(eventId, run) {
   for (;;) {
     const record = getChecklist(eventId);
+    // Until the next login every request would be turned down. Without a saved list the api opens the login page.
+    if (record && isLoginNeeded()) break;
     // Kept for the whole run: a refused item may be gone from the fresh sheet.
     if (record) allItems(record.sheet.storages).forEach((item) => run.items.set(item.id, item));
     const tick = record && nextTick(record.ticks, run.skipped);

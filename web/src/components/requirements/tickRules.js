@@ -33,14 +33,19 @@ export function localItem(item, itemTicks = {}) {
   return local;
 }
 
+// A count the server has, with no unanswered request that may have changed it, leaves nothing to send.
+function putWaiting(record, assetId, direction, tick) {
+  const nothingToSend = tick.quantity === tick.seen && tick.sent.length === 0;
+  return withTick(record, assetId, direction, nothingToSend ? undefined : tick);
+}
+
 export function recordTick(record, assetId, direction, quantity) {
   const current = record.ticks[assetId]?.[direction];
   // `seen` stays while a tick waits: the user never saw a newer count.
   const { seen, sent } = isWaiting(current)
     ? current
     : { seen: findItem(record.sheet, assetId)[direction], sent: [] };
-  const nothingToSend = quantity === seen && sent.length === 0;
-  return withTick(record, assetId, direction, nothingToSend ? undefined : { quantity, seen, sent });
+  return putWaiting(record, assetId, direction, { quantity, seen, sent });
 }
 
 export function nextTick(ticks, skipped) {
@@ -59,6 +64,14 @@ export function markSent(record, assetId, direction, quantity) {
   const tick = record.ticks[assetId][direction];
   if (tick.sent.includes(quantity)) return record;
   return withTick(record, assetId, direction, { ...tick, sent: [...tick.sent, quantity] });
+}
+
+// For a request the server is known not to have processed.
+export function unmarkSent(record, assetId, direction, quantity) {
+  const tick = record.ticks[assetId]?.[direction];
+  if (!isWaiting(tick)) return record;
+  const sent = tick.sent.filter((count) => count !== quantity);
+  return putWaiting(record, assetId, direction, { ...tick, sent });
 }
 
 export function settleSent(record, assetId, direction, sentQuantity, totals) {

@@ -46,3 +46,36 @@ describe("resource().listAll", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("an expired login", () => {
+  const calls = [
+    ["get", (options) => resource("events").get("e", options)],
+    ["list", (options) => resource("events").list(undefined, options)],
+    ["update", (options) => resource("events").update("e", {}, options)],
+  ];
+
+  function stubExpired() {
+    const reload = vi.fn();
+    const removeItem = vi.fn();
+    vi.stubGlobal("window", { env: {}, location: { reload } });
+    vi.stubGlobal("localStorage", { getItem: () => "old", removeItem });
+    vi.stubGlobal("fetch", async () => ({ ok: false, status: 401, json: async () => ({ error: "Expired" }) }));
+    return { reload, removeItem };
+  }
+
+  it.each(calls)("leaves the token and the page for %s with keepPageOn401", async (_, call) => {
+    const { reload, removeItem } = stubExpired();
+
+    await expect(call({ keepPageOn401: true })).rejects.toMatchObject({ status: 401, message: "Expired" });
+    expect(removeItem).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("drops the token and reloads the page without it", async () => {
+    const { reload, removeItem } = stubExpired();
+
+    await expect(resource("events").get("e")).rejects.toThrow("Unauthorized");
+    expect(removeItem).toHaveBeenCalledWith("token");
+    expect(reload).toHaveBeenCalled();
+  });
+});

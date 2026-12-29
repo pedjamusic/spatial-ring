@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Button, Checkbox, Group, Input, NumberField, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { Link, useLocation } from "react-router-dom";
 import { formatDateTime } from "../../lib/formatDateTime";
 import { inputClasses } from "../../lib/formStyles";
 import { toast } from "../../lib/toast";
@@ -153,7 +154,7 @@ function Row({ item, direction, state, stalled, onTick }) {
   );
 }
 
-export default function Checklist({ eventId, checklist, stalled, outdated }) {
+export default function Checklist({ eventId, checklist, stalled, outdated, loginNeeded }) {
   const { sheet, ticks } = checklist;
   // The sheet as this phone sees it, waiting ticks included.
   const localStorages = sheet.storages.map((storage) => ({
@@ -163,6 +164,7 @@ export default function Checklist({ eventId, checklist, stalled, outdated }) {
   // Set once: ticking the last row must not move the crew to the other tab.
   const [direction, setDirection] = useState(() => openingDirection(localStorages));
   const loadOutTab = useRef(null);
+  const location = useLocation();
 
   function tick(item, quantity) {
     // Without signal the server can't say it.
@@ -184,8 +186,31 @@ export default function Checklist({ eventId, checklist, stalled, outdated }) {
     loadOutTab.current.focus();
   }
 
+  const toSend = waitingCount(ticks);
+  // The wrapper is always there, so a screen reader announces what comes into it. Last and sticky: no row moves.
+  // It has its own background because the card is see-through in dark mode, and rows scroll behind it.
+  const loginBar = (
+    <div role="status" className="sticky bottom-2 rounded-xl bg-white dark:bg-neutral-900">
+      {loginNeeded && (
+        <div className={`${card} flex flex-wrap items-center justify-between gap-3 text-sm text-gray-900 max-sm:p-3 dark:text-neutral-100`}>
+          <span>
+            {toSend ? `Log in to send ${toSend} ${toSend === 1 ? "tick" : "ticks"}` : "Log in to update the list"}
+          </span>
+          <Link to="/login" state={{ from: location }} className={`${primaryButton} min-h-11`}>
+            Log in
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+
   if (sheet.storages.length === 0) {
-    return <p className={emptyNote}>Nothing to tick yet. Reserve gear on the event page.</p>;
+    return (
+      <>
+        <p className={emptyNote}>Nothing to tick yet. Reserve gear on the event page.</p>
+        {loginBar}
+      </>
+    );
   }
 
   const storages = checklistStorages(localStorages, direction, ticks).map((storage) => ({
@@ -195,7 +220,7 @@ export default function Checklist({ eventId, checklist, stalled, outdated }) {
   const rows = storages.flatMap((storage) => storage.rows);
   const done = rows.filter(({ state }) => state.full).length;
   // Both tabs: it is what this phone still has to send.
-  const waiting = stalled ? waitingCount(ticks) : 0;
+  const waiting = stalled ? toSend : 0;
   const refused = rows.filter(({ state }) => state.refused).length;
   // The other tab's too: once its toast is gone, nothing else on this one shows it.
   const otherTab = TABS.find(({ id }) => id !== direction);
@@ -241,7 +266,9 @@ export default function Checklist({ eventId, checklist, stalled, outdated }) {
         {storages.map((storage) => (
           <section key={storage.id ?? "unknown"} className={`${card} max-sm:p-3`}>
             <h2 className={`mb-1 break-words ${sectionHeading}`}>{storage.name ?? "Unknown location"}</h2>
-            <ul className="divide-y divide-gray-200 dark:divide-neutral-700">
+            {/* A focused row behind the sticky login bar counts as visible, so it isn't scrolled. The margin covers the
+                bar (70px + 8px) and the part of a row below its checkbox. */}
+            <ul className="divide-y divide-gray-200 dark:divide-neutral-700 [&_button]:scroll-mb-32 [&_input]:scroll-mb-32">
               {storage.rows.map(({ item, state }) => (
                 <li key={item.id}>
                   <Row
@@ -257,6 +284,7 @@ export default function Checklist({ eventId, checklist, stalled, outdated }) {
           </section>
         ))}
       </TabPanel>
+      {loginBar}
     </Tabs>
   );
 }

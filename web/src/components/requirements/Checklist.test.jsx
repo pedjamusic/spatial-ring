@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import Checklist from "./Checklist";
 
 // api.js needs a browser's window when imported, and static rendering sends no requests.
 vi.mock("./requirementsApi", () => ({ requirementsApi: {} }));
+// So does lib/auth.js.
+vi.mock("../../lib/auth", () => ({ getToken: () => null }));
 
 const item = (id, name, quantity, out = 0, back = 0) => ({
   id,
@@ -15,9 +18,13 @@ const item = (id, name, quantity, out = 0, back = 0) => ({
   out,
   back,
 });
-const renderRecord = (storages, ticks, stalled) => {
+const renderRecord = (storages, ticks, stalled, loginNeeded) => {
   const checklist = { sheet: { storages, shortages: [], hasGearWindow: true }, ticks };
-  return renderToStaticMarkup(<Checklist eventId="e" checklist={checklist} stalled={stalled} />);
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <Checklist eventId="e" checklist={checklist} stalled={stalled} loginNeeded={loginNeeded} />
+    </MemoryRouter>,
+  );
 };
 const render = (...storages) => renderRecord(storages, {}, false);
 const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -73,6 +80,18 @@ describe("Checklist", () => {
     const html = renderRecord([{ id: "s", name: "Hall", items }], ticks, false);
     expect(selectedTab(html)).toBe("Load-in");
     expect(text(html)).toContain("0 of 2 ticked 1 not saved on Load-out");
+  });
+
+  it("asks for a login, with the number of ticks waiting to be sent", () => {
+    const hall = [{ id: "s", name: "Hall", items: [item("m", "SM58", 4), item("t", "Truss", 3)] }];
+    const tick = { out: { quantity: 3, seen: 0, sent: [] } };
+
+    const two = renderRecord(hall, { m: tick, t: tick }, true, true);
+    expect(text(two)).toContain("Log in to send 2 ticks Log in");
+    expect(two).toContain('href="/login"');
+    expect(text(renderRecord(hall, { m: tick }, true, true))).toContain("Log in to send 1 tick Log in");
+    expect(text(renderRecord(hall, {}, false, true))).toContain("Log in to update the list Log in");
+    expect(text(renderRecord(hall, { m: tick }, true, false))).not.toContain("Log in");
   });
 
   it("says there is nothing to tick without items", () => {
