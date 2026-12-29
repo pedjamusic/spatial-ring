@@ -20,7 +20,6 @@ export default function ReserveMenu({ eventId, line, hasGearWindow, disabled, on
       load={loadCandidates}
       failureMessage="Failed to load available gear"
       emptyText="Nothing fits this line"
-      onPick={onReserve}
     >
       {(candidate) => {
         const none = candidate.free <= 0;
@@ -30,6 +29,7 @@ export default function ReserveMenu({ eventId, line, hasGearWindow, disabled, on
             id={candidate.id}
             textValue={`${assetLabel(candidate)}, ${freeText}`}
             isDisabled={none}
+            onAction={() => onReserve(candidate)}
           >
             <span className="min-w-0 break-words">{assetLabel(candidate)}</span>
             <span className="shrink-0 text-xs text-gray-500 dark:text-neutral-400">{freeText}</span>

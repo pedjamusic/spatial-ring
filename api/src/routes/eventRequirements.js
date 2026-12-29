@@ -25,6 +25,9 @@ const EVENT_NOT_FOUND = 'Event not found';
 const REQUIREMENT_NOT_FOUND = 'Requirement not found';
 const KIT_NOT_FOUND = 'Kit not found';
 const KIT_EMPTY = 'This kit is empty';
+const SOURCE_EVENT_NOT_FOUND = 'Source event not found';
+const SOURCE_EVENT_EMPTY = 'This event has no requirements to copy';
+const SOURCE_IS_TARGET = "An event can't be copied into itself";
 const DELETED_MEANWHILE = 'The event or the item was just deleted';
 
 // One definition for every endpoint, so a line looks the same wherever it comes from.
@@ -51,6 +54,29 @@ async function toLines(event, rows) {
 // Loads the dates with the existence check, so no endpoint asks for the event twice.
 function findEvent(eventId) {
   return prisma.event.findUnique({ where: { id: eventId }, select: { id: true, ...GEAR_WINDOW_SELECT } });
+}
+
+// What a copy takes from a kit or another event, in the source's order.
+const COPIED_LINES = {
+  select: { categoryId: true, assetId: true, quantity: true, notes: true },
+  orderBy: OLDEST_FIRST,
+};
+
+// Adds the copies to the event and sends the response.
+async function addLineCopies(res, eventId, lines) {
+  // Rows of one createMany share a createdAt, which would leave the source's order to how ids are
+  // generated. A millisecond apart, it is stored.
+  const firstCreatedAt = Date.now();
+  const data = lines.map((line, index) => ({ ...line, eventId, createdAt: new Date(firstCreatedAt + index) }));
+
+  try {
+    const { count } = await prisma.eventRequirement.createMany({ data });
+    res.status(HTTP_CREATED).json({ added: count });
+  } catch (error) {
+    // Someone can delete the event or an item between the reads above and this insert.
+    if (error.code !== PRISMA_FOREIGN_KEY_VIOLATION) throw error;
+    res.status(HTTP_NOT_FOUND).json({ error: DELETED_MEANWHILE });
+  }
 }
 
 // GET /api/events/:eventId/requirements
@@ -204,32 +230,48 @@ router.post('/add-kit', async (req, res) => {
   const kitId = parseOrReject(res, () => requiredText(req.body?.kitId, 'Kit'));
   if (!kitId) return;
 
-  const kit = await prisma.kit.findUnique({
-    where: { id: kitId },
-    select: {
-      lines: {
-        select: { categoryId: true, assetId: true, quantity: true, notes: true },
-        orderBy: OLDEST_FIRST,
-      },
-    },
-  });
+  const kit = await prisma.kit.findUnique({ where: { id: kitId }, select: { lines: COPIED_LINES } });
   // A 400, not a 404: a reference in the body that doesn't exist is bad input.
   if (!kit) return res.status(HTTP_BAD_REQUEST).json({ error: KIT_NOT_FOUND });
   if (kit.lines.length === 0) return res.status(HTTP_CONFLICT).json({ error: KIT_EMPTY });
 
-  // Rows of one createMany share a createdAt, which would leave the kit's order to how ids are
-  // generated. A millisecond apart, it is stored.
-  const firstCreatedAt = Date.now();
-  const data = kit.lines.map((line, index) => ({ ...line, eventId, createdAt: new Date(firstCreatedAt + index) }));
+  await addLineCopies(res, eventId, kit.lines);
+});
 
-  try {
-    const { count } = await prisma.eventRequirement.createMany({ data });
-    res.status(HTTP_CREATED).json({ added: count });
-  } catch (error) {
-    // Someone can delete the event or an item between the reads above and this insert.
-    if (error.code !== PRISMA_FOREIGN_KEY_VIOLATION) throw error;
-    res.status(HTTP_NOT_FOUND).json({ error: DELETED_MEANWHILE });
-  }
+// GET /api/events/:eventId/requirements/copy-sources
+// Every other event with something to copy, past or upcoming: newest first, undated last.
+router.get('/copy-sources', async (req, res) => {
+  const { eventId } = req.params;
+  const event = await findEvent(eventId);
+  if (!event) return res.status(HTTP_NOT_FOUND).json({ error: EVENT_NOT_FOUND });
+
+  const sources = await prisma.event.findMany({
+    where: { id: { not: eventId }, requirements: { some: {} } },
+    select: { id: true, name: true, startsAt: true, _count: { select: { requirements: true } } },
+    orderBy: [{ startsAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+  });
+  res.json({ data: sources.map(({ _count, ...source }) => ({ ...source, lines: _count.requirements })) });
+});
+
+// POST /api/events/:eventId/requirements/copy-event
+// Copies another event's lines, under the same rules as add-kit. Reservations stay with the source.
+router.post('/copy-event', async (req, res) => {
+  const { eventId } = req.params;
+  const event = await findEvent(eventId);
+  if (!event) return res.status(HTTP_NOT_FOUND).json({ error: EVENT_NOT_FOUND });
+
+  const sourceEventId = parseOrReject(res, () => requiredText(req.body?.sourceEventId, 'Source event'));
+  if (!sourceEventId) return;
+  if (sourceEventId === eventId) return res.status(HTTP_BAD_REQUEST).json({ error: SOURCE_IS_TARGET });
+
+  const source = await prisma.event.findUnique({
+    where: { id: sourceEventId },
+    select: { requirements: COPIED_LINES },
+  });
+  if (!source) return res.status(HTTP_BAD_REQUEST).json({ error: SOURCE_EVENT_NOT_FOUND });
+  if (source.requirements.length === 0) return res.status(HTTP_CONFLICT).json({ error: SOURCE_EVENT_EMPTY });
+
+  await addLineCopies(res, eventId, source.requirements);
 });
 
 // PUT /api/events/:eventId/requirements/:id

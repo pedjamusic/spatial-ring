@@ -24,7 +24,7 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 - [x] `🟡 medium` **Kits page** — create, rename and delete a kit and edit its lines, with the event page's item picker
 - [x] `🟢 easy` **Add a kit to an event** — copies every line of a kit into the event's requirements in one step
 - [ ] `🟡 medium` **Accessory rules** — e.g. per wedge: 1 Speakon, 1 power cable
-- [ ] `🟢 easy` **Copy requirements from a past event**
+- [x] `🟢 easy` **Copy requirements from a past event**
 
 **Milestone 3 — Load-out / load-in**
 - [ ] `🔴 large` **Check-out and return against the pull sheet** — phone checklist, writes movements linked to reservations

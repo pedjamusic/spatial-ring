@@ -1,8 +1,8 @@
 # Event Planning — Design
 
 Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
-auto-fill and the pull sheet are in. Of milestone 2 the kits API, the Kits page and adding a kit to an
-event are in; milestones 3 and 4 are not started. Roadmap and progress live in
+auto-fill and the pull sheet are in. Of milestone 2 the kits API, the Kits page, adding a kit to an event
+and copying another event's requirements are in; milestones 3 and 4 are not started. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -191,6 +191,11 @@ named in a warning at the top. Location means the item's home
 - **Applying reserves nothing**, so it also works on an event without dates. Auto-fill does the reserving.
 - An asset or category used in a kit can't be deleted until its line is removed.
 
+**Copying another event.** The same rules as applying a kit: lines are copied, added and never merged, and the
+source's reservations stay with the source.
+- **Any other event with lines can be the source**, past or upcoming: two shows still ahead can need the same gear.
+- The event page offers kits and events in one searchable "Add from" menu, events newest first, undated last.
+
 ## Requirements API
 
 Nested under the event in `api/src/routes/eventRequirements.js`. Every response line carries `covered`
@@ -205,6 +210,8 @@ item", because "category" read as adding the whole category to the event.
 | POST | `…/requirements` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 event |
 | POST | `…/requirements/auto-fill` | – | 200 `{ reserved, linesShort }`: units added, lines still short | 404 event, 409 no gear window |
 | POST | `…/requirements/add-kit` | `{ kitId }` | 201 `{ added }`: the kit's lines copied, in its order | 400 no or unknown kit, 404 event, 409 empty kit |
+| GET | `…/requirements/copy-sources` | – | 200 `{ data: [{ id, name, startsAt, lines }] }`: the other events with lines, and how many | 404 event |
+| POST | `…/requirements/copy-event` | `{ sourceEventId }` | 201 `{ added }`: the source's lines copied, in its order | 400 no or unknown source, or the event itself, 404 event, 409 source without lines |
 | PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
 | DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
 | GET | `/api/events/:eventId/pull-sheet` | – | 200 `{ storages, shortages, hasGearWindow }`, grouped and in walking order (`eventPullSheet.js`) | 404 event |
@@ -280,7 +287,7 @@ Two separate problems:
 2. **How many, and what comes with it?** Vectors can't answer this. The answers come from:
    - kits, written once by the planner
    - accessory rules (per wedge: 1 Speakon, 1 power cable)
-   - copying a past event
+   - copying another event (built)
    - an AI draft built from the event description
 
 The AI draft is constrained to existing categories and uses kits as examples. Its output is always a draft

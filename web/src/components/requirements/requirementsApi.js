@@ -12,6 +12,10 @@ export const requirementsApi = {
   pullSheet: (eventId, options) => resource(`events/${eventId}/pull-sheet`).list(undefined, options),
   autoFill: (eventId) => resource(`events/${eventId}/requirements/auto-fill`).create(),
   addKit: (eventId, kitId) => resource(`events/${eventId}/requirements/add-kit`).create({ kitId }),
+  copySources: (eventId, options) =>
+    resource(`events/${eventId}/requirements/copy-sources`).list(undefined, options),
+  copyEvent: (eventId, sourceEventId) =>
+    resource(`events/${eventId}/requirements/copy-event`).create({ sourceEventId }),
   candidates: (eventId, lineId, options) => lines(eventId).get(`${lineId}/candidates`, options),
   setReservation: (eventId, lineId, assetId, quantity) =>
     reservations(eventId, lineId).update(assetId, { quantity }),

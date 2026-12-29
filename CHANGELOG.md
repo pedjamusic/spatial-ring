@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.8.4] - 2026-12-29
+
+### Copy Requirements From Another Event
+
+- **Add from** on the event page replaces **Add kit**: one menu with a search box lists kits and the other events that have requirement lines, newest first, undated last. The search also matches the event's date.
+- Picking an event copies its lines in their order, with quantity and notes. Lines are added, never merged, and reservations stay with the source, so it also works on an event without dates. All lines are copied or none.
+- Any other event can be the source, not only past ones, so two shows still ahead can share a list. An event can't be copied into itself.
+- API: `GET …/requirements/copy-sources` and `POST …/requirements/copy-event`; adding a kit and copying an event share the same insert code.
+- The menu has a fixed height, because a list that shrinks while typing made it jump to the other side of the button.
+
 ## [Unreleased]
 
 ### Dependency Maintenance — 2026-12-04
