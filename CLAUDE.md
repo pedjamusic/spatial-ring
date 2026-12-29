@@ -3,7 +3,7 @@
 ## Claude Code only
 
 Subagent roles map to: Explorer = Explore agent, model haiku. Implementer =
-general-purpose agent, model sonnet. Reviewer = code-review agent, model opus.
+general-purpose agent, model sonnet. Reviewer = the session model.
 
 Settings, skills and plugins live at user scope (`~/.claude`); don't create project-level ones.
 

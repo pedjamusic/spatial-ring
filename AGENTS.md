@@ -9,10 +9,9 @@ developer, small team of end users.
 | Task | Command |
 |---|---|
 | API + web (dev) | `npm run dev` (or `dev:api` :3000, `dev:web` :5173) |
-| API tests | `npm run test` (one file: `npm run test --workspace=api -- --run test/assets.test.js`) |
-| API tests, watch | `npm run test:watch --workspace=api` |
-| Web tests | `npm run test:web` |
-| Lint (web) | `npx eslint .` from `web/` (no npm script) |
+| API tests, one file | `npm run test --workspace=api -- --run test/assets.test.js` (all: `npm run test`) |
+| Web tests, one file | `npm run test --workspace=web -- src/path/to/file.test.js` (all: `npm run test:web`) |
+| Lint (web) | `npx eslint <changed files>` from `web/` (no npm script) |
 | Build | `npm run build` |
 | Prisma Studio / migrate / generate | `npm run db` / `db:migrate` / `db:generate` |
 | Regenerate CRUD resources, add missing UI configs | `npm run scaffold` |
@@ -28,35 +27,43 @@ developer, small team of end users.
 ## Workflow
 
 - When asked for an opinion, discuss; don't change code or files.
-- When the request is unclear, ask one question at a time, with a recommendation.
+- Put open choices on one question card, up to four, with a recommendation for each. No second card:
+  take the recommended choice for anything left and say so.
 - Work in small steps: short design in chat, wait for approval, then implement. Never build a
   whole feature in one go. Don't mix unrelated changes.
 - State what you verified and what you assumed. Flag uncertainty. Revise conclusions when evidence disagrees.
+- Keep tests, probes and builds few and small: see Testing.
+- One task per session. When it is done, stop and give a prompt to paste into the next session. Never
+  start or offer child sessions or session cards unless the user asks.
+- When the user corrects the workflow, change it in this file, not only in memory, and say that their
+  other projects may need the same change.
 - If something in this file turns out wrong, fix it in the same change.
 
 ## Subagents
 
 The session model is the supervisor and the reviewer: it designs with the user, hands fixes, tasks
-and lookups to subagents, reviews every result, runs the tests itself, and sends back anything that
-fails tests, adds unrequested scope, or breaks the API/web boundary. Each tool's own instructions
-say which model fills each role.
+and lookups to subagents, reviews every result by reading the diff, runs the focused check itself,
+and sends back anything that is wrong, adds unrequested scope, or breaks the API/web boundary. Each
+tool's own instructions say which model fills each role.
 
 - Explorer: reads and searches, reports short conclusions. Never edits.
-- Implementer: one small, specified task per dispatch, code and tests.
+- Implementer: one small, specified task per dispatch: code, plus a test only where Testing earns one.
+  Its brief names the one check it may run and repeats the laptop limits from Testing.
 
 ## Git and releasing
 
 - `main` only receives work the user has confirmed with a manual test ("Pass"). Small change: work
   on `main`. Anything committed before "Pass" (phases, long or overnight sessions, a review PR) goes
   on a branch; open a PR only when asked.
-- After "Pass", without asking again:
+- After "Pass", without asking again. When a task has several steps, a "Pass" on one commits that step;
+  the list below runs once, after the last one:
   1. Mark the task done in `TODO.md`: keep the existing checkbox, effort tag (`⚡ quick`, `🟢 easy`,
      `🟡 medium`, `🔴 large`) and phrasing; no freeform status paragraphs.
-  2. Version sync, only when the change is a release: `CHANGELOG.md` (dated entry; narrative and
-     implementation notes live here, never in `TODO.md`) and `version` in root, `api/` and `web/`
-     `package.json` plus `package-lock.json`.
-  3. Commit, merge the branch if there is one and delete it, push `main`.
-- Never push task branches, and never rewrite or force-push `main`.
+  2. Version sync: `CHANGELOG.md` (dated version section, never `[Unreleased]`; narrative and
+     implementation notes live here, never in `TODO.md`) and a patch bump of `version` in root, `api/`
+     and `web/` `package.json` plus `package-lock.json`. Edits to docs or rules only get no version.
+  3. Commit, merge the branch if there is one and delete it.
+- Never rewrite the history of `main`.
 
 ## Code
 
@@ -105,7 +112,38 @@ say which model fills each role.
 
 ## Testing
 
-- Write tests that can fail. Where it's cheap, break the code once to prove the test catches it.
+A probe is anything run to learn something: a database query, an API call, a browser check, a
+temporary test or print.
+
+- Proof is reading the code path, the running app and the user's manual test. Tests are a backstop, not
+  the proof; green is not the goal.
+- Question first: before a test or probe, say what it answers and which result would change the code.
+  If none would, don't run it.
+- Cheapest answer first: read the code, then earlier output, then a query on the dev database, then one
+  test file, then one check in the running app.
+- Smallest size that answers: few cases, and stop once it is answered. No sweeps over values or screen
+  sizes nobody asked about, no reruns to feel sure or of something already measured.
+- Run once: finish the related edits, then run the one test file that covers them and lint the changed
+  files, once, on the final code. Docs, copy and styling need no tests. Save the output to a file and
+  reread that. Don't rerun a check if nothing it covers changed. For before and after, save the output
+  before the edit.
+- The laptop overheats easily: one heavy process at a time, subagents included. No watch mode or loops.
+  Use the dev server that is already running. Afterwards check that nothing you started is still
+  running, and stop only what you started.
+- Every API test run resets the one test database, so two at once delete each other's data and fail in
+  ways that look real.
+- Full suites (with `--maxWorkers 4`), whole-project lint, builds and long probes only when a focused
+  check can't cover the risk (schema, dependencies, shared code used across the app). Say why and ask
+  first, also before "Pass" and commits.
+- A test must earn its place: add one only for logic that could break unnoticed (a formula, a rule, a
+  branch), and name the bug it would catch. Small data, nothing another test already covers, nothing
+  that restates the code or only checks the happy path. Break the code to prove a test only when you
+  doubt it can fail.
+- Never bend anything to get green: no weakened, skipped or deleted test, no mocking away the thing
+  under test, no special case in the code for a test. When a test fails, first say whether the code or
+  the test is wrong. Ask before changing what an existing test expects, unless the task changes it.
+- Report exactly what ran and what it printed, failures included. If it didn't run, say so.
+- Remove temporary probes and prints before asking for "Pass".
 - API: Vitest + Supertest in `api/test/*.test.js`. Web: Vitest in `web/src/**/*.test.*`.
 - jsdom has no layout: passing tests don't prove a CSS or layout change. Check it in the running
   app or say it's unverified.
