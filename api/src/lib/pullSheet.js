@@ -1,5 +1,6 @@
 // The grouping and ordering rules of the pull sheet (docs/EVENT-PLANNING.md). Pure: the route reads.
 import { topLevelCategory } from './categoryTree.js';
+import { movedTotals } from './checkout.js';
 import { stillShort } from './coverage.js';
 
 // numeric puts B2 before B10. accent sensitivity ignores case but keeps shelves C1 and Č1 apart.
@@ -25,10 +26,14 @@ function compareItems(a, b) {
 function mergeByAsset(lines) {
   const merged = new Map();
   for (const line of lines) {
-    for (const { asset, quantity } of line.reservations) {
-      if (!merged.has(asset.id)) merged.set(asset.id, { asset, quantity: 0, substituteFor: new Map() });
+    for (const reservation of line.reservations) {
+      const { asset, quantity } = reservation;
+      if (!merged.has(asset.id)) merged.set(asset.id, { asset, quantity: 0, out: 0, back: 0, substituteFor: new Map() });
       const entry = merged.get(asset.id);
       entry.quantity += quantity;
+      const moved = movedTotals([reservation]);
+      entry.out += moved.out;
+      entry.back += moved.back;
 
       if (line.asset === null || line.asset.id === asset.id) continue;
       const requested = entry.substituteFor.get(line.asset.id) ?? { asset: line.asset, quantity: 0 };
@@ -39,18 +44,20 @@ function mergeByAsset(lines) {
   return [...merged.values()];
 }
 
-// lines: [{ id, quantity, notes, category, asset, reservations: [{ quantity, asset }] }], oldest first,
+// lines: [{ id, quantity, notes, category, asset, reservations: [{ quantity, asset, movements }] }], oldest first,
 // where a reserved asset carries shelf, categoryId and restingLocation ({ id, name, visitOrder } | null).
 // categories: [{ id, name, parentId }]. overbooked: Set of asset ids.
 export function planPullSheet({ lines, categories, overbooked }) {
   const storages = new Map();
-  for (const { asset, quantity, substituteFor } of mergeByAsset(lines)) {
+  for (const { asset, quantity, out, back, substituteFor } of mergeByAsset(lines)) {
     const { shelf, categoryId, restingLocation, ...summary } = asset;
     const storage = restingLocation ?? { id: null, name: null };
     if (!storages.has(storage.id)) storages.set(storage.id, { ...storage, items: [] });
     storages.get(storage.id).items.push({
       ...summary,
       quantity,
+      out,
+      back,
       shelf: shelf?.trim() || null,
       department: topLevelCategory(categories, categoryId)?.name ?? null,
       overbooked: overbooked.has(asset.id),

@@ -84,9 +84,18 @@ model Reservation {
   createdById   String
   createdBy     User     @relation(fields: [createdById], references: [id])
   createdAt     DateTime @default(now())
+  movements     Movement[]
 
   @@index([assetId])
   @@index([requirementId])
+}
+
+// Check-out and return (milestone 3). InUse holds the total out, Stored the total back.
+model Movement {
+  reservationId String?
+  reservation   Reservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, type])
 }
 
 // A reusable requirement list (agreed 2026-12-28).
@@ -249,7 +258,8 @@ item", because "category" read as adding the whole category to the event.
 | POST | `…/requirements/copy-event` | `{ sourceEventId }` | 201 `{ added }`: the source's lines copied, in its order | 400 no or unknown source, or the event itself, 404 event, 409 source without lines |
 | PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
 | DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
-| GET | `/api/events/:eventId/pull-sheet` | – | 200 `{ storages, shortages, hasGearWindow }`, grouped and in walking order (`eventPullSheet.js`) | 404 event |
+| GET | `/api/events/:eventId/pull-sheet` | – | 200 `{ storages, shortages, hasGearWindow }`, grouped and in walking order; each item carries `out` and `back` (`eventPullSheet.js`) | 404 event |
+| PUT | `/api/events/:eventId/pull-sheet/:assetId` | `{ direction: "out" \| "back", quantity, seen }` | 200 `{ quantity, out, back }`, `quantity` being what is reserved | 400, 404 event or nothing of that asset reserved, 409 |
 
 - **The target can't be changed.** A PUT with `categoryId` or `assetId` is a 400: reservations fill that
   target, so switching it would leave them filling the wrong need. Delete the line and add a new one.
@@ -263,6 +273,16 @@ item", because "category" read as adding the whole category to the event.
 - Duplicate targets on one event are allowed (different notes, e.g. band vs MC), and so is any category level.
 - A referenced category or asset that doesn't exist is a 400, checked before the insert so the CHECK
   constraint and foreign keys never surface as raw database errors.
+
+### Check-out and return
+
+- **A PUT sets the asset's total for the event, it never adds.** Repeating one writes nothing and answers 200.
+- **`seen` is the total the phone last showed.** If the stored total is neither that nor `quantity`, someone
+  else changed it: 409, nothing written.
+- **Limits (409):** out can't exceed what is reserved or drop below what is back; back can't exceed out.
+- **Totals are spread over the asset's reservations, oldest first**, as at most one `InUse` and one `Stored`
+  movement per reservation. Both are spread again on every change, because a reservation may have grown.
+- Missing dates and overbooking don't block a tick, and `Asset.status` is never changed.
 
 ## Reservations API
 

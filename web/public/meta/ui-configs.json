@@ -248,6 +248,14 @@
       "hidden": true,
       "hideFromColumnSettings": true
     },
+    "reservationId": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
+    "reservation": {
+      "hidden": true,
+      "hideFromColumnSettings": true
+    },
     "asset": {
       "label": "Asset",
       "path": "asset.name"

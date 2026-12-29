@@ -1,4 +1,4 @@
-import { FieldError, optionalInt } from './fields.js';
+import { requiredInt } from './fields.js';
 
 // Shared by the requirement, reservation and kit line routes so a line's quantity and `covered`
 // are parsed and summed by one definition.
@@ -14,9 +14,5 @@ export function stillShort(line) {
 }
 
 export function requiredQuantity(value) {
-  const quantity = optionalInt(value, 'Quantity');
-  if (quantity === undefined || quantity < MIN_QUANTITY) {
-    throw new FieldError(`Quantity must be a whole number of at least ${MIN_QUANTITY}`);
-  }
-  return quantity;
+  return requiredInt(value, 'Quantity', MIN_QUANTITY);
 }

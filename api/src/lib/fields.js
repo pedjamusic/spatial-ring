@@ -59,6 +59,12 @@ export function optionalInt(value, label) {
   throw new FieldError(`${label} must be a whole number`);
 }
 
+export function requiredInt(value, label, min) {
+  const parsed = optionalInt(value, label);
+  if (parsed === undefined || parsed < min) throw new FieldError(`${label} must be a whole number of at least ${min}`);
+  return parsed;
+}
+
 export function optionalId(value, label) {
   if (value === undefined) return undefined;
   // The form's "Select..." option sends "".

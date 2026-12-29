@@ -154,6 +154,8 @@ model Movement {
   locationId       String? // for Stored (return to this location)
   eventId          String? // for InUse (assigned to this event)
   performedById    String
+  // Set on check-out and return rows: InUse holds the total out, Stored the total back.
+  reservationId    String?
   performedAt      DateTime     @default(now())
   expectedReturnAt DateTime?
   notes            String?
@@ -162,7 +164,11 @@ model Movement {
   asset       Asset  @relation(fields: [assetId], references: [id])
   event       Event? @relation(fields: [eventId], references: [id])
   performedBy User   @relation(fields: [performedById], references: [id])
+  // Restrict: gear that is out must not lose its link silently.
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: Restrict)
 
+  // Nulls are distinct, so unlinked movements are unlimited.
+  @@unique([reservationId, type])
   @@index([assetId, performedAt])
   @@index([eventId, performedAt])
   @@index([locationId, performedAt])
@@ -197,6 +203,7 @@ model Reservation {
   createdById   String
   createdBy     User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
   createdAt     DateTime         @default(now())
+  movements     Movement[]
 
   @@unique([requirementId, assetId])
   @@index([assetId])

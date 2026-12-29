@@ -161,6 +161,8 @@ describe('Event pull sheet API', () => {
     expect(itemFor(body, substitute)).toEqual({
       ...summary(substitute),
       quantity: 7,
+      out: 0,
+      back: 0,
       shelf: null,
       department: department.name,
       overbooked: false,
