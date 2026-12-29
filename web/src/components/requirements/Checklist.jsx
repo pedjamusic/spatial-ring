@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { Button, Checkbox, Group, Input, NumberField, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
-import { Link, useLocation } from "react-router-dom";
 import { formatDateTime } from "../../lib/formatDateTime";
 import { inputClasses } from "../../lib/formStyles";
 import { toast } from "../../lib/toast";
@@ -15,8 +14,9 @@ import {
   tickQuantity,
 } from "./checklistRules";
 import { assetLabel } from "./lineRules";
+import LoginLink from "./LoginLink";
 import { card, emptyNote, focusRing, primaryButton, secondaryButton, sectionHeading } from "./styles";
-import { localItem, waitingCount } from "./tickRules";
+import { localItem, tickCount, waitingCount } from "./tickRules";
 
 const TABS = [
   { id: DIRECTION.OUT, label: "Load-out" },
@@ -164,7 +164,6 @@ export default function Checklist({ eventId, checklist, stalled, outdated, login
   // Set once: ticking the last row must not move the crew to the other tab.
   const [direction, setDirection] = useState(() => openingDirection(localStorages));
   const loadOutTab = useRef(null);
-  const location = useLocation();
 
   function tick(item, quantity) {
     // Without signal the server can't say it.
@@ -194,11 +193,9 @@ export default function Checklist({ eventId, checklist, stalled, outdated, login
       {loginNeeded && (
         <div className={`${card} flex flex-wrap items-center justify-between gap-3 text-sm text-gray-900 max-sm:p-3 dark:text-neutral-100`}>
           <span>
-            {toSend ? `Log in to send ${toSend} ${toSend === 1 ? "tick" : "ticks"}` : "Log in to update the list"}
+            {toSend ? `Log in to send ${tickCount(toSend)}` : "Log in to update the list"}
           </span>
-          <Link to="/login" state={{ from: location }} className={`${primaryButton} min-h-11`}>
-            Log in
-          </Link>
+          <LoginLink />
         </div>
       )}
     </div>

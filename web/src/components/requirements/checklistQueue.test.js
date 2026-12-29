@@ -104,6 +104,7 @@ beforeEach(async () => {
       return storage.size;
     },
   });
+  vi.stubGlobal("document", { visibilityState: "visible" });
   await restart();
 });
 
@@ -426,5 +427,58 @@ describe("checklist queue", () => {
     expect(saved("mic")).toMatchObject({ out: 3, back: 0 });
     expect(reload).not.toHaveBeenCalled();
     reload.mockRestore();
+  });
+
+  it("sends the ticks of every event left from before a restart, also after one gets a 500", async () => {
+    await open(asset("mic"), asset("amp"));
+    await queue.sync("e2", { reload: true });
+    server.offline = true;
+    await tick("mic", "out", 4);
+    queue.addTick("e2", "amp", "out", 4);
+    await queue.sync("e2");
+    await restart();
+    server.offline = false;
+    server.requests = [];
+
+    document.visibilityState = "hidden";
+    await queue.sendWaiting();
+    expect(server.requests).toEqual([]);
+
+    document.visibilityState = "visible";
+    server.next = [
+      () => {
+        throw Object.assign(new Error("Internal server error"), { status: 500 });
+      },
+    ];
+    await queue.sendWaiting();
+    expect(server.requests.map(({ assetId }) => assetId)).toEqual(["mic", "amp"]);
+    expect(stored("amp").out).toBe(4);
+  });
+
+  it("lists what is unsent, as the same object until it changes", async () => {
+    await open(asset("mic"), asset("amp"));
+    stored("mic").out = 2;
+    await tick("mic", "out", 4);
+    server.offline = true;
+    await tick("amp", "out", 4);
+
+    const unsent = queue.getUnsent();
+    expect(unsent).toEqual([{ eventId: EVENT, name: "Show", waiting: 1, refused: 1 }]);
+    expect(queue.getUnsent()).toBe(unsent);
+  });
+
+  it("names the event that no longer exists", async () => {
+    await open(asset("mic"), asset("amp"));
+    server.offline = true;
+    await tick("mic", "out", 4);
+    await tick("amp", "out", 4);
+    server.offline = false;
+    server.items = [];
+    const gone = vi.spyOn(api, "event").mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+
+    await queue.sync(EVENT);
+
+    expect(toasts).toEqual(["Show no longer exists. 2 ticks were not saved"]);
+    gone.mockRestore();
   });
 });

@@ -232,8 +232,11 @@ Rows are grouped and ordered as on the sheet, and one tap on a row ticks all uni
 - **An expired login keeps the list open** when the phone has a saved one. Ticking goes on, and a bar at the bottom
   says "Log in to send 5 ticks". After the login the page returns and sends them. Ticks are recorded under whoever
   is logged in when they are sent. Every other page still goes to the login page.
-- **Still to come:** ticks are sent only while that event's checklist is open, and the app itself doesn't open
-  without signal.
+- **Every other page shows and sends what is left**, of all events. A notice at the top names the event and says
+  "3 ticks to send" or "1 tick not saved", with a button to its checklist, or to the login when that has expired.
+  Once all is sent it says "Nothing left to send" until the next page, so the page doesn't move. Ticks are sent when
+  the app opens or comes back on screen, when the signal returns and every 30 seconds.
+- **Still to come:** the app itself doesn't open without signal.
 
 **Kits.** A kit is a named list of lines like an event's, e.g. "Small stage floor": 17 full floor pieces,
 1 half piece, 1 cable crate.

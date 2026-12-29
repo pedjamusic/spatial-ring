@@ -10,8 +10,10 @@ import {
   markSent,
   nextTick,
   recordTick,
+  refusedCount,
   settleRefusal,
   settleSent,
+  tickCount,
   unmarkSent,
   waitingCount,
 } from "./tickRules";
@@ -41,6 +43,10 @@ const outdated = new Set();
 // eventId -> { reload, skipped, refusals, items, notSaved, done }
 const runs = new Map();
 let warnedFull = false;
+// What getUnsent() answered last.
+let unsent = [];
+// A sendWaiting() pass is under way.
+let sending = false;
 // The token the server turned down. An expired one never works again, so any other token means a new login.
 // Not null to begin with: that is what getToken() answers once the token is gone.
 let refusedToken;
@@ -69,6 +75,26 @@ export function getChecklist(eventId) {
   const raw = localStorage.getItem(keyOf(eventId));
   if (parsed.get(eventId)?.raw !== raw) parsed.set(eventId, { raw, record: JSON.parse(raw) });
   return parsed.get(eventId).record;
+}
+
+// The events that have a record in storage.
+const storedIds = () =>
+  Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
+    .filter((key) => key.startsWith(KEY_PREFIX))
+    .map((key) => key.slice(KEY_PREFIX.length));
+
+// The events with ticks the server hasn't saved.
+export function getUnsent() {
+  const next = [];
+  for (const eventId of new Set([...storedIds(), ...unsaved.keys()])) {
+    const { name, ticks } = getChecklist(eventId);
+    const waiting = waitingCount(ticks);
+    const refused = refusedCount(ticks);
+    if (waiting || refused) next.push({ eventId, name, waiting, refused });
+  }
+  // useSyncExternalStore renders forever on a new array each time.
+  if (JSON.stringify(next) !== JSON.stringify(unsent)) unsent = next;
+  return unsent;
 }
 
 export function isStalled(eventId) {
@@ -103,21 +129,22 @@ function save(eventId, record) {
 }
 
 function dropEvent(eventId) {
-  const waiting = waitingIn(eventId);
+  // Read before it is removed. The message is seen away from the event too, so it names it.
+  const { name = "This event", ticks = {} } = getChecklist(eventId) ?? {};
+  const waiting = waitingCount(ticks);
   localStorage.removeItem(keyOf(eventId));
   unsaved.delete(eventId);
   emit();
-  const lost = waiting ? `. ${waiting} ${waiting === 1 ? "tick was" : "ticks were"} not saved` : "";
-  toast.error(`This event no longer exists${lost}`);
+  const lost = waiting ? `. ${tickCount(waiting)} ${waiting === 1 ? "was" : "were"} not saved` : "";
+  toast.error(`${name} no longer exists${lost}`);
 }
 
 // So old events don't fill the storage. One with ticks is never removed.
 function removeOldRecords(eventId) {
-  const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-  for (const key of keys) {
-    if (!key.startsWith(KEY_PREFIX) || key === keyOf(eventId)) continue;
-    const { savedAt, ticks } = JSON.parse(localStorage.getItem(key));
-    if (Object.keys(ticks).length === 0 && Date.now() - savedAt > KEEP_MS) localStorage.removeItem(key);
+  for (const id of storedIds()) {
+    if (id === eventId) continue;
+    const { savedAt, ticks } = getChecklist(id);
+    if (Object.keys(ticks).length === 0 && Date.now() - savedAt > KEEP_MS) localStorage.removeItem(keyOf(id));
   }
 }
 
@@ -253,21 +280,44 @@ export function addTick(eventId, assetId, direction, quantity) {
   sync(eventId);
 }
 
-export function watch(eventId) {
-  // Only the tab on screen sends, so that two tabs don't send at once.
-  const syncIfVisible = (options) => {
-    if (document.visibilityState === "visible") sync(eventId, options);
-  };
-  // Another phone may have ticked while this one was in a pocket.
-  const onVisibilityChange = () => syncIfVisible({ reload: true });
-  // An old list is loaded again too, or its notice would stay after the signal is back.
-  const retry = () => syncIfVisible({ reload: isOutdated(eventId) });
+// Sends every event's waiting ticks, not only those of the checklist on screen.
+export async function sendWaiting() {
+  // Only the tab on screen sends, as in watch().
+  if (sending || document.visibilityState !== "visible") return;
+  sending = true;
+  // One after another: on a weak signal, requests side by side would time out together.
+  for (const { eventId, waiting } of getUnsent()) {
+    if (waiting) await sync(eventId);
+  }
+  sending = false;
+}
+
+// The moments when sending may work again. Returns the cleanup.
+function listen(onVisibilityChange, onRetry) {
   document.addEventListener("visibilitychange", onVisibilityChange);
-  window.addEventListener("online", retry);
-  const timer = setInterval(retry, RETRY_MS);
+  window.addEventListener("online", onRetry);
+  const timer = setInterval(onRetry, RETRY_MS);
   return () => {
     document.removeEventListener("visibilitychange", onVisibilityChange);
-    window.removeEventListener("online", retry);
+    window.removeEventListener("online", onRetry);
     clearInterval(timer);
   };
+}
+
+// Keeps the open event's list fresh. Its waiting ticks are sent by watchAll(), which runs on every page.
+export function watch(eventId) {
+  const reload = () => {
+    // Only the tab on screen sends, so that two tabs don't send at once.
+    if (document.visibilityState === "visible") sync(eventId, { reload: true });
+  };
+  // On a return to the page another phone may have ticked while this one was in a pocket. On a retry only an old
+  // list is loaded, or its notice would stay after the signal is back.
+  return listen(reload, () => {
+    if (isOutdated(eventId)) reload();
+  });
+}
+
+export function watchAll() {
+  sendWaiting();
+  return listen(sendWaiting, sendWaiting);
 }

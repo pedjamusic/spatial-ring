@@ -5,10 +5,13 @@ import { DIRECTION, allItems, isWaiting, mergeTick } from "./checklistRules";
 
 const findItem = (sheet, assetId) => allItems(sheet.storages).find((item) => item.id === assetId);
 
-export const waitingCount = (ticks) =>
-  Object.values(ticks)
-    .flatMap((itemTicks) => Object.values(itemTicks))
-    .filter(isWaiting).length;
+const allTicks = (ticks) => Object.values(ticks).flatMap((itemTicks) => Object.values(itemTicks));
+
+export const waitingCount = (ticks) => allTicks(ticks).filter(isWaiting).length;
+
+export const refusedCount = (ticks) => allTicks(ticks).filter((tick) => tick.refused).length;
+
+export const tickCount = (count) => `${count} ${count === 1 ? "tick" : "ticks"}`;
 
 // No tick removes it, and an item without ticks leaves no empty object behind.
 function putTick(ticks, assetId, direction, tick) {
