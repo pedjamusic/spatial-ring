@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.8.5] - 2026-12-29
+
+### Accessory Rules
+
+- New **Accessory Rules** page: a rule names an item, an accessory and how many, either for each piece (4 couplers per truss) or once per event (1 cable crate, however many floor pieces).
+- The event page shows **Also needed** above the list when the listed gear is missing accessories, for example "24 × Coupler, for Truss 3 m". **Add** puts them on the list as a normal line. Nothing is added by itself.
+- It is worked out on every load and nothing is stored on the event, so kits and copied events work too. Raising a quantity offers the difference; lowering or deleting a line never removes accessories.
+- Two items that share a once-per-event accessory get the larger amount, not the sum. A line for a kind of item ("10 of any DMX cable") covers matching accessories, each unit once. Only lines for a specific item trigger rules.
+- Deleting an item deletes its own rules. An item used as an accessory can't be deleted until that rule is removed.
+- The "is required" message on forms shows the field's label instead of its code name.
+- API: CRUD at `/api/accessoryRules`; `GET …/requirements` also returns `accessories`.
+- Needs the `20261229120000_accessory_rules` migration: run `prisma migrate deploy` before starting the new version.
+
 ## [0.8.4] - 2026-12-29
 
 ### Copy Requirements From Another Event

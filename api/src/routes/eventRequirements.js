@@ -3,6 +3,7 @@ import prisma from '../lib/prisma.js';
 import { parseOrReject, requiredText } from '../lib/fields.js';
 import { missingTargetError, parseLineChanges, parseNewLine } from '../lib/lineBody.js';
 import { sumQuantities } from '../lib/coverage.js';
+import { missingAccessories } from '../lib/accessories.js';
 import { lockAssets, lockEventLines, lockRequirementLine } from '../lib/requirementLock.js';
 import { autoFillTargets, planAutoFill } from '../lib/autoFill.js';
 import { freeQuantities, overbookedAssetIds } from '../lib/availability.js';
@@ -56,6 +57,25 @@ function findEvent(eventId) {
   return prisma.event.findUnique({ where: { id: eventId }, select: { id: true, ...GEAR_WINDOW_SELECT } });
 }
 
+// The accessories the lines still need. Only rules of listed items are read, and the categories only
+// when there is such a rule.
+async function accessoriesFor(lines) {
+  const assetIds = [...new Set(lines.map((line) => line.assetId).filter(Boolean))];
+  const rules = await prisma.accessoryRule.findMany({
+    where: { assetId: { in: assetIds } },
+    select: {
+      assetId: true,
+      quantity: true,
+      oncePerEvent: true,
+      asset: { select: ASSET_SUMMARY_SELECT },
+      accessory: { select: { ...ASSET_SUMMARY_SELECT, categoryId: true } },
+    },
+  });
+  if (rules.length === 0) return [];
+  const categories = await prisma.assetCategory.findMany({ select: { id: true, parentId: true } });
+  return missingAccessories({ lines, rules, categories });
+}
+
 // What a copy takes from a kit or another event, in the source's order.
 const COPIED_LINES = {
   select: { categoryId: true, assetId: true, quantity: true, notes: true },
@@ -91,7 +111,8 @@ router.get('/', async (req, res) => {
     orderBy: OLDEST_FIRST,
   });
   // hasGearWindow tells the web app whether reserving is possible, so it never re-implements gearWindow().
-  res.json({ data: await toLines(event, rows), hasGearWindow: gearWindow(event) !== null });
+  const [data, accessories] = await Promise.all([toLines(event, rows), accessoriesFor(rows)]);
+  res.json({ data, hasGearWindow: gearWindow(event) !== null, accessories });
 });
 
 // Requested asset first (an asset line's own asset), then the most free, then name, then id.

@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import LoadingSpinner from "../LoadingSpinner";
 import { toast } from "../../lib/toast";
 import { requirementsApi } from "./requirementsApi";
 import AddGearLineForm from "./AddGearLineForm";
+import AccessorySuggestions from "./AccessorySuggestions";
 import AddFromMenu from "./AddFromMenu";
 import RequirementLine from "./RequirementLine";
 import LoadError from "./LoadError";
@@ -20,7 +21,9 @@ export default function RequirementLines({ eventId }) {
   const lines = result?.data ?? [];
   const hasGearWindow = Boolean(result?.hasGearWindow);
 
-  const focusHeading = () => headingRef.current?.focus();
+  // Stable: AccessorySuggestions calls it from an effect cleanup.
+  const focusHeading = useCallback(() => headingRef.current?.focus(), []);
+  const accessories = result?.accessories ?? [];
 
   const anyShort = lines.some((line) => stillShort(line) > 0);
 
@@ -85,6 +88,14 @@ export default function RequirementLines({ eventId }) {
             submitLabel="Add requirement"
             onAdded={reload}
           />
+          {accessories.length > 0 && (
+            <AccessorySuggestions
+              eventId={eventId}
+              accessories={accessories}
+              onAdded={reload}
+              onGone={focusHeading}
+            />
+          )}
           {lines.length === 0 ? (
             <div className={emptyNote}>
               Nothing on the list yet. Add what you need, then reserve the actual gear on each line.

@@ -4,7 +4,7 @@ import { stillShort } from './coverage.js';
 
 // numeric puts B2 before B10. accent sensitivity ignores case but keeps shelves C1 and Č1 apart.
 const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'accent' });
-const byNameThenId = (a, b) => natural.compare(a.name, b.name) || a.id.localeCompare(b.id);
+export const byNameThenId = (a, b) => natural.compare(a.name, b.name) || a.id.localeCompare(b.id);
 
 // The group of assets without a storage goes last. There is only one, so the first term settles it.
 function compareStorages(a, b) {

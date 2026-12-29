@@ -1,8 +1,8 @@
 # Event Planning — Design
 
 Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
-auto-fill and the pull sheet are in. Of milestone 2 the kits API, the Kits page, adding a kit to an event
-and copying another event's requirements are in; milestones 3 and 4 are not started. Roadmap and progress live in
+auto-fill and the pull sheet are in. Of milestone 2 the kits API, the Kits page, adding a kit to an event,
+copying another event's requirements and accessory rules are in; milestones 3 and 4 are not started. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -214,6 +214,23 @@ source's reservations stay with the source.
 - **Any other event with lines can be the source**, past or upcoming: two shows still ahead can need the same gear.
 - The event page offers kits and events in one searchable "Add from" menu, events newest first, undated last.
 
+**Accessory rules.** The event page lists what the listed gear still needs ("Also needed: 24 × Coupler, for
+Truss") with an Add button. Nothing is added by itself, nothing is removed or lowered, and nothing is stored:
+it is worked out on every load (`lib/accessories.js`).
+- **Needed** is, for each accessory, Σ (listed quantity of an item × its per-piece rule) plus the largest
+  matching once-per-event amount. Full and half floor pieces that both bring the crate bring one, not two.
+  Two unrelated items that share a once-per-event accessory also get the larger amount, not the sum.
+- **Only specific-item lines trigger rules.** A category line never does, because it doesn't say which item
+  is coming.
+- **Already on the list** is the accessory's own lines plus every category line whose subtree holds the
+  accessory's category, so "10 of any DMX cable" covers a DMX cable. Each unit of a category line
+  counts once: 10 cables cover ten of two suggested cable types together, not ten of each. The narrowest
+  category is used first, and accessories take their share in name order.
+- **Shown is needed − already on the list**, when above zero. Add creates a new line with that amount. A
+  raised quantity offers the difference; a lowered or deleted line leaves the accessory lines alone.
+- An accessory's own rules apply once it is listed.
+- A suggestion can't be dismissed. It goes when the list covers it or the rule is removed.
+
 ## Requirements API
 
 Nested under the event in `api/src/routes/eventRequirements.js`. Every response line carries `covered`
@@ -223,7 +240,7 @@ item", because "category" read as adding the whole category to the event.
 
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
-| GET | `/api/events/:eventId/requirements` | – | 200 `{ data: [line], hasGearWindow }`, oldest first | 404 event |
+| GET | `/api/events/:eventId/requirements` | – | 200 `{ data: [line], hasGearWindow, accessories }`, lines oldest first; `accessories` is `[{ asset, quantity, neededFor }]` by name, `asset` and each of `neededFor` as `{ id, name, make, model }` | 404 event |
 | GET | `…/requirements/:id/candidates` | – | 200 `{ data: [{ id, name, make, model, free, reserved }] }` | 404, 409 no gear window |
 | POST | `…/requirements` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 event |
 | POST | `…/requirements/auto-fill` | – | 200 `{ reserved, linesShort }`: units added, lines still short | 404 event, 409 no gear window |
@@ -321,7 +338,7 @@ Two separate problems:
 1. **Which item does this phrase mean?** This is matching: simple type-ahead first (built), embeddings later.
 2. **How many, and what comes with it?** Vectors can't answer this. The answers come from:
    - kits, written once by the planner
-   - accessory rules (per wedge: 1 Speakon, 1 power cable)
+   - accessory rules (per wedge: 1 Speakon, 1 power cable) (built)
    - copying another event (built)
    - an AI draft built from the event description
 
