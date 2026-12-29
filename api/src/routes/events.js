@@ -3,9 +3,12 @@ import prisma from '../lib/prisma.js';
 import { paginateQuery, paginateResponse } from '../lib/pagination.js';
 import { FieldError, optionalDate } from '../lib/fields.js';
 import { gearWindow } from '../lib/gearWindow.js';
+import { releaseReservations } from '../lib/releaseReservations.js';
+import { lockEventForDelete, lockEventLines } from '../lib/requirementLock.js';
 
 const router = express.Router();
 const BAD_REQUEST = 400;
+const CONFLICT = 409;
 const GEAR_WINDOW_ERROR = 'The gear window ends before it starts';
 const EVENT_ORDER_ERROR = 'The event ends before it starts';
 
@@ -164,10 +167,19 @@ router.put('/:id', async (req, res) => {
 
 // DELETE /api/events/:id
 router.delete('/:id', async (req, res) => {
+  const { id } = req.params
   try {
-    await prisma.event.delete({
-      where: { id: req.params.id }
+    const stillOut = await prisma.$transaction(async (tx) => {
+      // Event first, FOR UPDATE: it shuts out ticks and new lines and makes a second delete wait.
+      // Then the lines, which also waits out a reservation change. What is out is read after both.
+      await lockEventForDelete(tx, id)
+      await lockEventLines(tx, id)
+      const error = await releaseReservations(tx, { requirement: { eventId: id } })
+      // An unknown id throws here, which answers 400 below.
+      if (!error) await tx.event.delete({ where: { id } })
+      return error
     })
+    if (stillOut) return res.status(CONFLICT).json({ error: stillOut })
     res.status(204).send()
   } catch (error) {
     res.status(400).json({ error: 'Failed to delete event' })

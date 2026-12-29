@@ -15,6 +15,12 @@ export async function lockAsset(tx, assetId) {
   return rows.length > 0;
 }
 
+// For deleting an event, before lockEventLines. Its SHARE lock lets two deletes both in, and each
+// would then wait for the other to upgrade; taking the stronger lock first makes them queue.
+export async function lockEventForDelete(tx, eventId) {
+  await tx.$queryRaw`SELECT "id" FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`;
+}
+
 // Auto-fill takes many rows at once. One statement per table, in id order, so two calls that want
 // the same rows queue up instead of deadlocking. Both return the locked ids.
 //

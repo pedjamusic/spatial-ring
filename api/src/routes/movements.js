@@ -5,7 +5,16 @@ import { FieldError, optionalDate, optionalId, optionalInt } from '../lib/fields
 
 const router = express.Router();
 const BAD_REQUEST = 400;
+const CONFLICT = 409;
 const PERFORMED_AT_EMPTY_ERROR = "Performed at can't be empty";
+const CHECKLIST_OWNED_ERROR = "This movement belongs to an event's checklist. Change it there.";
+
+// A linked row is what the checklist counts, so only the checklist may change it. No lock: this
+// route can't link a movement, so one seen as unlinked stays unlinked.
+async function belongsToChecklist(id) {
+  const movement = await prisma.movement.findUnique({ where: { id }, select: { reservationId: true } });
+  return Boolean(movement?.reservationId);
+}
 
 // performedById is not read from the body: the author is set by POST and never changes.
 function parseMovementFields(body) {
@@ -74,6 +83,7 @@ router.post('/', async (req, res) => {
 // PUT /api/movements/:id
 router.put('/:id', async (req, res) => {
   try {
+    if (await belongsToChecklist(req.params.id)) return res.status(CONFLICT).json({ error: CHECKLIST_OWNED_ERROR })
     const { assetId, type, locationId, notes } = req.body
     const fields = parseMovementFields(req.body)
     // The column is non-null, so a cleared date input can't mean "no date" here.
@@ -92,6 +102,7 @@ router.put('/:id', async (req, res) => {
 // DELETE /api/movements/:id
 router.delete('/:id', async (req, res) => {
   try {
+    if (await belongsToChecklist(req.params.id)) return res.status(CONFLICT).json({ error: CHECKLIST_OWNED_ERROR })
     await prisma.movement.delete({
       where: { id: req.params.id }
     })

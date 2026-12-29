@@ -3,10 +3,12 @@ import prisma from '../lib/prisma.js';
 import { parseOrReject } from '../lib/fields.js';
 import { requiredQuantity, sumQuantities } from '../lib/coverage.js';
 import { lockAsset, lockRequirementLine } from '../lib/requirementLock.js';
+import { movedTotals } from '../lib/checkout.js';
+import { releaseReservations } from '../lib/releaseReservations.js';
 import { freeQuantities } from '../lib/availability.js';
 import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
 import { fittingAssetsWhere } from '../lib/assetFit.js';
-import { ASSET_SUMMARY_SELECT, OLDEST_FIRST } from '../lib/selects.js';
+import { ASSET_SUMMARY_SELECT, MOVEMENT_SELECT, OLDEST_FIRST } from '../lib/selects.js';
 
 // Mounted at /events/:eventId/requirements/:requirementId/reservations, so both ids arrive in req.params.
 const router = express.Router({ mergeParams: true });
@@ -67,7 +69,7 @@ router.put('/:assetId', async (req, res) => {
         quantity: true,
         asset: { select: { categoryId: true } },
         event: { select: GEAR_WINDOW_SELECT },
-        reservations: { select: { assetId: true, quantity: true } },
+        reservations: { select: { assetId: true, quantity: true, movements: { select: MOVEMENT_SELECT } } },
       },
     });
 
@@ -89,9 +91,14 @@ router.put('/:assetId', async (req, res) => {
       return { status: HTTP_CONFLICT, error: `Only ${Math.max(0, stillShort)} still short on this requirement` };
     }
 
+    const held = line.reservations.find((r) => r.assetId === assetId);
+    // Holds when all of it is back too: the checklist relies on back <= out <= reserved.
+    const out = held ? movedTotals([held]).out : 0;
+    if (quantity < out) return { status: HTTP_CONFLICT, error: `${out} went out, so no fewer can be reserved` };
+
     // No excludeEventId: this event's other lines must count, or two lines could hold the same unit.
     const free = (await freeQuantities(tx, [assetId], window)).get(assetId) ?? 0;
-    const current = line.reservations.find((r) => r.assetId === assetId)?.quantity ?? 0;
+    const current = held?.quantity ?? 0;
     if (quantity > free + current) return { status: HTTP_CONFLICT, error: `Only ${free + current} free for this asset` };
 
     // createdById is set on create only: an update keeps whoever first reserved it.
@@ -109,12 +116,21 @@ router.put('/:assetId', async (req, res) => {
 });
 
 // DELETE /api/events/:eventId/requirements/:requirementId/reservations/:assetId
-// No lock: lowering covered can't break the line cap or the stock check.
+// The line lock is the one a tick takes, so gear can't go out between the check and the delete.
 router.delete('/:assetId', async (req, res) => {
   const { eventId, requirementId, assetId } = req.params;
-  // deleteMany so the event scope and the delete are one statement.
-  const { count } = await prisma.reservation.deleteMany({ where: { requirementId, assetId, requirement: { eventId } } });
-  if (count === 0) return res.status(HTTP_NOT_FOUND).json({ error: RESERVATION_NOT_FOUND });
+  const notFound = { status: HTTP_NOT_FOUND, error: RESERVATION_NOT_FOUND };
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    if (!(await lockRequirementLine(tx, eventId, requirementId))) return notFound;
+    const where = { requirementId, assetId };
+    const error = await releaseReservations(tx, where);
+    if (error) return { status: HTTP_CONFLICT, error };
+    const { count } = await tx.reservation.deleteMany({ where });
+    return count === 0 ? notFound : {};
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ error: outcome.error });
   res.status(HTTP_NO_CONTENT).send();
 });
 

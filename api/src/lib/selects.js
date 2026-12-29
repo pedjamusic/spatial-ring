@@ -1,6 +1,9 @@
 // Query shapes more than one endpoint has to agree on.
 export const ASSET_SUMMARY_SELECT = { id: true, name: true, make: true, model: true };
 
+// What lib/checkout.js needs of a reservation's movements.
+export const MOVEMENT_SELECT = { type: true, quantity: true };
+
 // What an event requirement and a kit line have in common.
 export const LINE_FIELDS_SELECT = {
   id: true,

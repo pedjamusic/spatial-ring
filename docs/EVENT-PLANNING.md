@@ -257,7 +257,7 @@ item", because "category" read as adding the whole category to the event.
 | GET | `…/requirements/copy-sources` | – | 200 `{ data: [{ id, name, startsAt, lines }] }`: the other events with lines, and how many | 404 event |
 | POST | `…/requirements/copy-event` | `{ sourceEventId }` | 201 `{ added }`: the source's lines copied, in its order | 400 no or unknown source, or the event itself, 404 event, 409 source without lines |
 | PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
-| DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
+| DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404, 409 still out |
 | GET | `/api/events/:eventId/pull-sheet` | – | 200 `{ storages, shortages, hasGearWindow }`, grouped and in walking order; each item carries `out` and `back` (`eventPullSheet.js`) | 404 event |
 | PUT | `/api/events/:eventId/pull-sheet/:assetId` | `{ direction: "out" \| "back", quantity, seen }` | 200 `{ quantity, out, back }`, `quantity` being what is reserved | 400, 404 event or nothing of that asset reserved, 409 |
 
@@ -283,6 +283,13 @@ item", because "category" read as adding the whole category to the event.
 - **Totals are spread over the asset's reservations, oldest first**, as at most one `InUse` and one `Stored`
   movement per reservation. Both are spread again on every change, because a reservation may have grown.
 - Missing dates and overbooking don't block a tick, and `Asset.status` is never changed.
+- **Gear that is out keeps its record.** Deleting a reservation, a requirement line or the event
+  (`DELETE /api/events/:id`) is a 409, `Still out: n. Return the gear first.`, while any affected reservation
+  has more out than back. Otherwise the movements lose their `reservationId` and stay as history, in the
+  same transaction as the delete (`lib/releaseReservations.js`). The event delete locks the event row, then
+  its lines.
+- **A linked movement belongs to the checklist:** `PUT` and `DELETE /api/movements/:id` answer 409. Once the
+  link is cleared it is ordinary history.
 
 ## Reservations API
 
@@ -293,7 +300,7 @@ names the reservation.
 |---|---|---|---|---|
 | GET | `/api/events/:eventId/requirements/:requirementId/reservations` | – | 200 `{ data: [reservation] }` | 404 line |
 | PUT | `…/reservations/:assetId` | `{ quantity }` | 200 reservation + the line's `covered` | 400, 404, 409 |
-| DELETE | `…/reservations/:assetId` | – | 204 | 404 |
+| DELETE | `…/reservations/:assetId` | – | 204 | 404, 409 still out |
 
 - **PUT sets the count, it doesn't add to it.** A retried click converges instead of reserving twice.
 - **The line is locked with the same statement the requirements PUT uses**, so a reservation and a quantity
@@ -305,7 +312,8 @@ names the reservation.
 - **Stock** (409): the new quantity must not exceed the asset's free count plus what this row already holds.
   Free is counted with this event's other lines included: two lines of one show can't hold the same unit.
 - **An event without a gear window can't reserve** (409).
-- **DELETE takes no lock.** Lowering `covered` can't break either check.
+- **The count can't drop below what went out** (409), also after all of it is back, so back ≤ out ≤ reserved.
+- **DELETE locks the line**, as a tick does, and refuses while gear is still out (see Check-out and return).
 
 ## Kits API
 

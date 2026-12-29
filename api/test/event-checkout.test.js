@@ -6,6 +6,7 @@ import prisma from '../src/lib/prisma.js';
 import { login } from './_helpers.js';
 
 const HTTP_OK = 200;
+const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
@@ -19,6 +20,7 @@ const OLDER = 3;
 const NEWER = 4;
 const GROWN = 5;
 const RACE_ROUNDS = 5;
+const CHECKLIST_OWNED = "This movement belongs to an event's checklist. Change it there.";
 // June 2027, whole days at 00:00 UTC.
 const day = (n) => new Date(Date.UTC(2027, 5, n));
 const SHOW_DATES = { startsAt: day(10), endsAt: day(12) };
@@ -276,5 +278,188 @@ describe('Event check-out and return API', () => {
     const response = await tickOut(s, RESERVED, 0);
     expect(response.status).toBe(HTTP_OK);
     expect(await counts(s)).toEqual({ quantity: RESERVED, out: RESERVED, back: 0 });
+  });
+
+  const lineUrl = ({ event, reservation }) => `/api/events/${event.id}/requirements/${reservation.requirementId}`;
+  const reservationUrl = (s) => `${lineUrl(s)}/reservations/${s.asset.id}`;
+  const deleteReservation = (s) => request(app).delete(reservationUrl(s)).set(auth);
+  const deleteRequirement = (s) => request(app).delete(lineUrl(s)).set(auth);
+  const deleteEvent = (s) => request(app).delete(`/api/events/${s.event.id}`).set(auth);
+  const DELETES = [
+    ['reservation', deleteReservation],
+    ['requirement', deleteRequirement],
+    ['event', deleteEvent],
+  ];
+  const stillOut = (n) => ({ error: `Still out: ${n}. Return the gear first.` });
+  const reservationsOf = (...ids) => prisma.reservation.findMany({ where: { id: { in: ids } } });
+
+  // Everything a refused delete must leave alone.
+  const stored = async ({ event, asset }) => ({
+    event: await prisma.event.findUnique({ where: { id: event.id } }),
+    lines: await prisma.eventRequirement.findMany({ where: { eventId: event.id } }),
+    reservations: await prisma.reservation.findMany({ where: { assetId: asset.id } }),
+    movements: await movementsOf(asset),
+  });
+
+  describe.each(DELETES)('deleting a %s', (_target, remove) => {
+    it('409s while part is still out and changes nothing', async () => {
+      const s = await scene();
+      await tickOut(s, RESERVED, 0);
+      await tickBack(s, PART, 0);
+      const before = await stored(s);
+
+      const response = await remove(s);
+      expect(response.status).toBe(HTTP_CONFLICT);
+      expect(response.body).toEqual(stillOut(RESERVED - PART));
+      expect(await stored(s)).toEqual(before);
+    });
+
+    it('keeps both movements, unlinked, once everything is back', async () => {
+      const s = await scene();
+      await tickOut(s, PART, 0);
+      await tickBack(s, PART, 0);
+
+      expect((await remove(s)).status).toBe(HTTP_NO_CONTENT);
+      expect(await reservationsOf(s.reservation.id)).toEqual([]);
+      const rows = await movementsOf(s.asset);
+      expect(rows.map(({ type, quantity, reservationId }) => ({ type, quantity, reservationId }))).toEqual(
+        expect.arrayContaining([
+          { type: 'InUse', quantity: PART, reservationId: null },
+          { type: 'Stored', quantity: PART, reservationId: null },
+        ]),
+      );
+      expect(rows).toHaveLength(2);
+    });
+
+    it('deletes a reservation that was never ticked', async () => {
+      const s = await scene();
+      expect((await remove(s)).status).toBe(HTTP_NO_CONTENT);
+      expect(await reservationsOf(s.reservation.id)).toEqual([]);
+    });
+  });
+
+  it.each([['requirement', deleteRequirement], ['event', deleteEvent]])(
+    'refuses the %s delete while one of two assets on a line is out, keeping both links',
+    async (_target, remove) => {
+      const s = await scene();
+      const second = await makeAsset();
+      const other = await prisma.reservation.create({
+        data: { requirementId: s.reservation.requirementId, assetId: second.id, quantity: PART, createdById: testerId },
+      });
+      const otherScene = { event: s.event, asset: second };
+      await tickOut(s, PART, 0);
+      await tickBack(s, PART, 0);
+      await tickOut(otherScene, 1, 0);
+
+      const response = await remove(s);
+      expect(response.status).toBe(HTTP_CONFLICT);
+      expect(response.body).toEqual(stillOut(1));
+      expect(await reservationsOf(s.reservation.id, other.id)).toHaveLength(2);
+      expect(await heldBy(s.reservation)).toEqual({ InUse: PART, Stored: PART });
+      expect(await heldBy(other)).toEqual({ InUse: 1, Stored: 0 });
+    },
+  );
+
+  it('counts the units out over all of an event\'s reservations', async () => {
+    const s = await scene();
+    const second = await makeAsset();
+    await reserve(s.event.id, second, NEWER);
+    await tickOut(s, PART, 0);
+    await tickOut({ event: s.event, asset: second }, NEWER, 0);
+
+    const response = await deleteEvent(s);
+    expect(response.body).toEqual(stillOut(PART + NEWER));
+  });
+
+  it('deletes an event despite an old unlinked InUse movement', async () => {
+    const s = await scene();
+    const old = await prisma.movement.create({
+      data: { assetId: s.asset.id, eventId: s.event.id, type: 'InUse', quantity: PART, performedById: testerId },
+    });
+
+    expect((await deleteEvent(s)).status).toBe(HTTP_NO_CONTENT);
+    expect(await prisma.movement.findUnique({ where: { id: old.id } })).toMatchObject({ quantity: PART, type: 'InUse' });
+  });
+
+  it('409s reserving fewer than went out, also once it is all back', async () => {
+    const s = await scene();
+    const reserveOnly = (quantity) => request(app).put(reservationUrl(s)).set(auth).send({ quantity });
+    const reserved = async () => (await reservationsOf(s.reservation.id))[0].quantity;
+    const refused = async () => {
+      const response = await reserveOnly(PART - 1);
+      expect(response.status).toBe(HTTP_CONFLICT);
+      expect(response.body).toEqual({ error: `${PART} went out, so no fewer can be reserved` });
+    };
+    await tickOut(s, PART, 0);
+
+    await refused();
+    expect(await reserved()).toBe(RESERVED);
+    expect((await reserveOnly(PART)).status).toBe(HTTP_OK);
+    expect(await reserved()).toBe(PART);
+    expect((await reserveOnly(PART + 1)).status).toBe(HTTP_OK);
+    expect(await reserved()).toBe(PART + 1);
+
+    await tickBack(s, PART, 0);
+    await refused();
+    expect(await reserved()).toBe(PART + 1);
+  });
+
+  it('409s editing or deleting a linked movement until the link is cleared', async () => {
+    const s = await scene();
+    await tickOut(s, PART, 0);
+    await tickBack(s, PART, 0);
+    const before = await movementsOf(s.asset);
+    const [{ id }] = before;
+    const edit = () => request(app).put(`/api/movements/${id}`).set(auth).send({ quantity: 1 });
+    const erase = () => request(app).delete(`/api/movements/${id}`).set(auth);
+
+    for (const response of [await edit(), await erase()]) {
+      expect(response.status).toBe(HTTP_CONFLICT);
+      expect(response.body).toEqual({ error: CHECKLIST_OWNED });
+    }
+    expect(await movementsOf(s.asset)).toEqual(before);
+
+    expect((await deleteReservation(s)).status).toBe(HTTP_NO_CONTENT);
+    expect((await edit()).status).toBe(HTTP_OK);
+    expect(await prisma.movement.findUnique({ where: { id } })).toMatchObject({ quantity: 1 });
+    expect((await erase()).status).toBe(HTTP_NO_CONTENT);
+    expect(await prisma.movement.findUnique({ where: { id } })).toBeNull();
+  });
+
+  it('edits and deletes a movement that was never linked', async () => {
+    const asset = await makeAsset();
+    const { id } = await prisma.movement.create({
+      data: { assetId: asset.id, type: 'Stored', quantity: PART, performedById: testerId },
+    });
+
+    expect((await request(app).put(`/api/movements/${id}`).set(auth).send({ quantity: 1 })).status).toBe(HTTP_OK);
+    expect((await request(app).delete(`/api/movements/${id}`).set(auth)).status).toBe(HTTP_NO_CONTENT);
+    expect(await movementsOf(asset)).toEqual([]);
+  });
+
+  it.each(DELETES)('lets a tick or the %s delete win, never both', async (_target, remove) => {
+    for (let round = 0; round < RACE_ROUNDS; round += 1) {
+      const s = await scene();
+      // Alternates which request is sent first, so both orders get a turn.
+      const [tick, removal] = round % 2 === 0
+        ? await Promise.all([tickOut(s, PART, 0), remove(s)])
+        : (await Promise.all([remove(s), tickOut(s, PART, 0)])).reverse();
+
+      const rows = await movementsOf(s.asset);
+      expect([[HTTP_OK, HTTP_CONFLICT], [HTTP_NOT_FOUND, HTTP_NO_CONTENT]]).toContainEqual([tick.status, removal.status]);
+      expect(rows.map((row) => row.reservationId)).toEqual(tick.status === HTTP_OK ? [s.reservation.id] : []);
+    }
+  });
+
+  it('answers one 204 and one 400 to two parallel deletes of an event', async () => {
+    for (let round = 0; round < RACE_ROUNDS; round += 1) {
+      const s = await scene();
+      await tickOut(s, PART, 0);
+      await tickBack(s, PART, 0);
+
+      const responses = await Promise.all([deleteEvent(s), deleteEvent(s)]);
+      expect(responses.map((r) => r.status).sort()).toEqual([HTTP_NO_CONTENT, HTTP_BAD_REQUEST]);
+      expect(responses.find((r) => r.status === HTTP_BAD_REQUEST).body).toEqual({ error: 'Failed to delete event' });
+    }
   });
 });

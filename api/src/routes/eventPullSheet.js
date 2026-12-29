@@ -7,7 +7,7 @@ import { FieldError, parseOrReject, requiredInt } from '../lib/fields.js';
 import { GEAR_WINDOW_SELECT, gearWindow } from '../lib/gearWindow.js';
 import { planPullSheet } from '../lib/pullSheet.js';
 import { lockEventLines } from '../lib/requirementLock.js';
-import { ASSET_SUMMARY_SELECT, OLDEST_FIRST } from '../lib/selects.js';
+import { ASSET_SUMMARY_SELECT, MOVEMENT_SELECT, OLDEST_FIRST } from '../lib/selects.js';
 
 // Mounted at /events/:eventId/pull-sheet, so the event id arrives in req.params.
 const router = express.Router({ mergeParams: true });
@@ -18,8 +18,6 @@ const HTTP_CONFLICT = 409;
 const EVENT_NOT_FOUND = 'Event not found';
 const NOT_RESERVED = 'This event reserves none of that asset';
 const CHANGED_SINCE_SEEN = 'Someone else changed this count';
-
-const MOVEMENT_SELECT = { type: true, quantity: true };
 
 const LINE_SELECT = {
   id: true,

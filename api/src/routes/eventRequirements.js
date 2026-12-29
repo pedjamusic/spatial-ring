@@ -5,6 +5,7 @@ import { missingTargetError, parseLineChanges, parseNewLine } from '../lib/lineB
 import { sumQuantities } from '../lib/coverage.js';
 import { missingAccessories } from '../lib/accessories.js';
 import { lockAssets, lockEventLines, lockRequirementLine } from '../lib/requirementLock.js';
+import { releaseReservations } from '../lib/releaseReservations.js';
 import { autoFillTargets, planAutoFill } from '../lib/autoFill.js';
 import { freeQuantities, overbookedAssetIds } from '../lib/availability.js';
 import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
@@ -335,11 +336,21 @@ router.put('/:id', async (req, res) => {
 });
 
 // DELETE /api/events/:eventId/requirements/:id
+// Its reservations go with it (schema cascade). The line lock is the one a tick takes.
 router.delete('/:id', async (req, res) => {
   const { eventId, id } = req.params;
-  // deleteMany so the event scope and the delete are one statement; its reservations go with it (schema cascade).
-  const { count } = await prisma.eventRequirement.deleteMany({ where: { id, eventId } });
-  if (count === 0) return res.status(HTTP_NOT_FOUND).json({ error: REQUIREMENT_NOT_FOUND });
+
+  const outcome = await prisma.$transaction(async (tx) => {
+    if (!(await lockRequirementLine(tx, eventId, id))) {
+      return { status: HTTP_NOT_FOUND, error: REQUIREMENT_NOT_FOUND };
+    }
+    const error = await releaseReservations(tx, { requirementId: id });
+    if (error) return { status: HTTP_CONFLICT, error };
+    await tx.eventRequirement.delete({ where: { id } });
+    return {};
+  });
+
+  if (outcome.error) return res.status(outcome.status).json({ error: outcome.error });
   res.status(HTTP_NO_CONTENT).send();
 });
 
