@@ -236,7 +236,11 @@ Rows are grouped and ordered as on the sheet, and one tap on a row ticks all uni
   "3 ticks to send" or "1 tick not saved", with a button to its checklist, or to the login when that has expired.
   Once all is sent it says "Nothing left to send" until the next page, so the page doesn't move. Ticks are sent when
   the app opens or comes back on screen, when the signal returns and every 30 seconds.
-- **Still to come:** the app itself doesn't open without signal.
+- **The app itself opens without signal** from a copy saved on the phone (see [DEPLOY.md](DEPLOY.md), "Saved Copy on
+  Phones"). It needs one opening with signal first. Checklists that phone has opened before work; other pages open
+  but can't load their data.
+- **Limits.** An event this phone never opened needs signal. iPhone Safari deletes saved ticks and lists after 7 days
+  of use without opening the app, unless it is on the Home Screen.
 
 **Kits.** A kit is a named list of lines like an event's, e.g. "Small stage floor": 17 full floor pieces,
 1 half piece, 1 cable crate.

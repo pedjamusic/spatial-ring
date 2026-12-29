@@ -33,6 +33,11 @@ export default defineConfig([
     },
   },
   {
+    // A plain script that runs as a service worker.
+    files: ['public/sw.js'],
+    languageOptions: { sourceType: 'script', globals: globals.serviceworker },
+  },
+  {
     // The one allowed importer of the icon library.
     files: ['src/components/icons.js'],
     rules: { 'no-restricted-imports': 'off' },

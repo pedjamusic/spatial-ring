@@ -24,6 +24,8 @@ export default defineConfig({
       },
     },
   },
+  // The service worker (public/sw.js) learns the hashed file names from it.
+  build: { manifest: "asset-manifest.json" },
   resolve: {
     alias: {
       "@": "/src",

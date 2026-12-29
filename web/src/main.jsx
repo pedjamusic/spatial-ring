@@ -8,3 +8,10 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     <App />
   </React.StrictMode>
 );
+
+// Production only: the dev server's files aren't the ones the service worker knows how to save.
+if (import.meta.env.PROD && navigator.serviceWorker) {
+  navigator.serviceWorker
+    .register("/sw.js")
+    .catch((error) => console.warn("Couldn't register the service worker:", error));
+}

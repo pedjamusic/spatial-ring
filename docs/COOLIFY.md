@@ -142,6 +142,11 @@ server {
         add_header Cache-Control "no-store, no-cache, must-revalidate";
     }
 
+    # Service worker: never cache. Cloudflare keeps .js files, and phones would keep an old worker
+    location = /sw.js {
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+    }
+
     # SPA fallback
     location / {
         try_files $uri $uri/ /index.html;

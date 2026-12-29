@@ -144,6 +144,35 @@ All three run as the `node` user (uid 1000), not root. Nginx still binds port 80
 
 ---
 
+## Saved Copy on Phones
+
+`web/public/sw.js` is a service worker. It keeps a copy of the app's own files on the phone, so the checklist opens
+without signal. API answers and photos are never in it.
+
+- **The server comes first.** The copy is used when the server doesn't answer within 4 seconds or answers with a
+  status of 500 or more.
+- **A new release opens once all its files are on the phone.** If that takes longer than 4 seconds, the phone opens
+  its older copy, downloads the rest in the background and has the new release at a later opening.
+- **It needs HTTPS** (or localhost), and `location = /sw.js` in the nginx configuration with the `no-store` header.
+  Docker has it in `docker/nginx.conf`. In Coolify it is pasted by hand, see [COOLIFY.md](COOLIFY.md).
+- **It is off in `npm run dev`.** To try it, use a production build: `VITE_API_BASE_URL= npm run build`, then
+  `npm run preview --workspace=web`, with the API running on port 3000.
+
+**To switch it off**, release this as `web/public/sw.js` and remove the registration from `web/src/main.jsx`. Don't
+just delete the file: phones would keep the old one. The copy is gone after a phone has opened the app twice.
+
+```js
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(switchOff()));
+
+async function switchOff() {
+  for (const name of await caches.keys()) await caches.delete(name);
+  await self.registration.unregister();
+}
+```
+
+---
+
 ## Troubleshooting
 
 ### Error: "Unexpected token '<'" in env-config.js
