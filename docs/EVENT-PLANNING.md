@@ -1,8 +1,8 @@
 # Event Planning — Design
 
 Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
-auto-fill and the pull sheet are in. Of milestone 2 the kits API and the Kits page are in;
-milestones 3 and 4 are not started. Roadmap and progress live in
+auto-fill and the pull sheet are in. Of milestone 2 the kits API, the Kits page and adding a kit to an
+event are in; milestones 3 and 4 are not started. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -204,6 +204,7 @@ item", because "category" read as adding the whole category to the event.
 | GET | `…/requirements/:id/candidates` | – | 200 `{ data: [{ id, name, make, model, free, reserved }] }` | 404, 409 no gear window |
 | POST | `…/requirements` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 event |
 | POST | `…/requirements/auto-fill` | – | 200 `{ reserved, linesShort }`: units added, lines still short | 404 event, 409 no gear window |
+| POST | `…/requirements/add-kit` | `{ kitId }` | 201 `{ added }`: the kit's lines copied, in its order | 400 no or unknown kit, 404 event, 409 empty kit |
 | PUT | `…/requirements/:id` | `{ quantity?, notes? }` | 200 line | 400, 404, 409 |
 | DELETE | `…/requirements/:id` | – | 204 (its reservations go too) | 404 |
 | GET | `/api/events/:eventId/pull-sheet` | – | 200 `{ storages, shortages, hasGearWindow }`, grouped and in walking order (`eventPullSheet.js`) | 404 event |

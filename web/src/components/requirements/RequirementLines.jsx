@@ -4,6 +4,7 @@ import LoadingSpinner from "../LoadingSpinner";
 import { toast } from "../../lib/toast";
 import { requirementsApi } from "./requirementsApi";
 import AddGearLineForm from "./AddGearLineForm";
+import AddKitMenu from "./AddKitMenu";
 import RequirementLine from "./RequirementLine";
 import LoadError from "./LoadError";
 import { LOAD_STATUS, useLines } from "./useLines";
@@ -51,6 +52,7 @@ export default function RequirementLines({ eventId }) {
           // The negative margin keeps the taller buttons from pushing the content below the heading down.
           // Not on a phone: there they wrap onto their own line and need the room.
           <div className="ml-auto flex flex-wrap justify-end gap-2 sm:-my-2.5">
+            <AddKitMenu eventId={eventId} onAdded={reload} />
             {/* The state goes along so that coming back keeps the event page's own Back target. */}
             <Link to={`/admin/events/${eventId}/pull-sheet`} state={location.state} className={secondaryButton}>
               Pull sheet

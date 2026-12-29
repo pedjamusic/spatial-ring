@@ -1,6 +1,6 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
-import { parseOrReject } from '../lib/fields.js';
+import { parseOrReject, requiredText } from '../lib/fields.js';
 import { missingTargetError, parseLineChanges, parseNewLine } from '../lib/lineBody.js';
 import { sumQuantities } from '../lib/coverage.js';
 import { lockAssets, lockEventLines, lockRequirementLine } from '../lib/requirementLock.js';
@@ -19,8 +19,13 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 
+const PRISMA_FOREIGN_KEY_VIOLATION = 'P2003';
+
 const EVENT_NOT_FOUND = 'Event not found';
 const REQUIREMENT_NOT_FOUND = 'Requirement not found';
+const KIT_NOT_FOUND = 'Kit not found';
+const KIT_EMPTY = 'This kit is empty';
+const DELETED_MEANWHILE = 'The event or the item was just deleted';
 
 // One definition for every endpoint, so a line looks the same wherever it comes from.
 const LINE_SELECT = {
@@ -186,6 +191,45 @@ router.post('/auto-fill', async (req, res) => {
 
   if (outcome.error) return res.status(outcome.status).json({ error: outcome.error });
   res.json(outcome);
+});
+
+// POST /api/events/:eventId/requirements/add-kit
+// Copies the kit's lines, so changing the kit later leaves the event alone. It only adds: nothing is
+// merged with existing lines and nothing is reserved.
+router.post('/add-kit', async (req, res) => {
+  const { eventId } = req.params;
+  const event = await findEvent(eventId);
+  if (!event) return res.status(HTTP_NOT_FOUND).json({ error: EVENT_NOT_FOUND });
+
+  const kitId = parseOrReject(res, () => requiredText(req.body?.kitId, 'Kit'));
+  if (!kitId) return;
+
+  const kit = await prisma.kit.findUnique({
+    where: { id: kitId },
+    select: {
+      lines: {
+        select: { categoryId: true, assetId: true, quantity: true, notes: true },
+        orderBy: OLDEST_FIRST,
+      },
+    },
+  });
+  // A 400, not a 404: a reference in the body that doesn't exist is bad input.
+  if (!kit) return res.status(HTTP_BAD_REQUEST).json({ error: KIT_NOT_FOUND });
+  if (kit.lines.length === 0) return res.status(HTTP_CONFLICT).json({ error: KIT_EMPTY });
+
+  // Rows of one createMany share a createdAt, which would leave the kit's order to how ids are
+  // generated. A millisecond apart, it is stored.
+  const firstCreatedAt = Date.now();
+  const data = kit.lines.map((line, index) => ({ ...line, eventId, createdAt: new Date(firstCreatedAt + index) }));
+
+  try {
+    const { count } = await prisma.eventRequirement.createMany({ data });
+    res.status(HTTP_CREATED).json({ added: count });
+  } catch (error) {
+    // Someone can delete the event or an item between the reads above and this insert.
+    if (error.code !== PRISMA_FOREIGN_KEY_VIOLATION) throw error;
+    res.status(HTTP_NOT_FOUND).json({ error: DELETED_MEANWHILE });
+  }
 });
 
 // PUT /api/events/:eventId/requirements/:id

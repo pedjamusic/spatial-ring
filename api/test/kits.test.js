@@ -16,23 +16,26 @@ const UNKNOWN_ID = 'does-not-exist';
 const FLOOR_PIECES = 17;
 const CRATES = 1;
 const RAISED_QUANTITY = 9;
+const LISTED_QUANTITY = 4;
 const NOTE = 'Stage left';
-const INVALID_NAMES = [undefined, '', '   ', null, 7];
+const INVALID_REQUIRED_TEXT = [undefined, '', '   ', null, 7];
 const EARLIER = new Date('2027-01-01T00:00:00Z');
 const LATER = new Date('2027-01-02T00:00:00Z');
+const LATEST = new Date('2027-01-03T00:00:00Z');
 
 describe('Kits API', () => {
   let auth;
   // Ids this file created; cleanup deletes only these because test files share one database.
-  const created = { kits: [], assets: [], categories: [] };
+  const created = { kits: [], events: [], assets: [], categories: [] };
 
   beforeAll(async () => {
     auth = await login();
   });
 
-  // Kits first: their lines go with them, and lines RESTRICT the asset and category.
+  // Kits and events first: their lines go with them, and lines RESTRICT the asset and category.
   afterEach(async () => {
     await prisma.kit.deleteMany({ where: { id: { in: created.kits } } });
+    await prisma.event.deleteMany({ where: { id: { in: created.events } } });
     await prisma.asset.deleteMany({ where: { id: { in: created.assets } } });
     await prisma.assetCategory.deleteMany({ where: { id: { in: created.categories } } });
     for (const list of Object.values(created)) list.length = 0;
@@ -118,7 +121,7 @@ describe('Kits API', () => {
       expect(cleared.body).toMatchObject({ name, notes: null });
     });
 
-    it.each(INVALID_NAMES)('rejects the name %j on create', async (name) => {
+    it.each(INVALID_REQUIRED_TEXT)('rejects the name %j on create', async (name) => {
       const notes = unique('Nameless');
 
       const response = await addKit({ name, notes });
@@ -338,6 +341,118 @@ describe('Kits API', () => {
       expect(categoryResponse.status).toBe(HTTP_BAD_REQUEST);
       expect(await prisma.asset.findUnique({ where: { id: asset.id } })).not.toBeNull();
       expect(await prisma.assetCategory.findUnique({ where: { id: category.id } })).not.toBeNull();
+    });
+  });
+
+  describe('adding a kit to an event', () => {
+    const requirementsUrl = (eventId) => `/api/events/${eventId}/requirements`;
+    const addKitToEvent = (eventId, body) =>
+      request(app).post(`${requirementsUrl(eventId)}/add-kit`).set(auth).send(body);
+
+    // No dates: applying a kit reserves nothing, so it must not need a gear window.
+    async function makeEvent() {
+      const event = await prisma.event.create({ data: { name: unique('Kit event') } });
+      created.events.push(event.id);
+      return event;
+    }
+
+    async function eventLines(eventId) {
+      const response = await request(app).get(requirementsUrl(eventId)).set(auth);
+      expect(response.status).toBe(HTTP_OK);
+      return response.body.data;
+    }
+
+    const makeKitLine = (kitId, data) => prisma.kitLine.create({ data: { kitId, quantity: CRATES, ...data } });
+
+    it('copies the lines in the order of the kit, with nothing reserved', async () => {
+      const kit = await makeKit();
+      const asset = await makeAsset();
+      const category = await makeCategory();
+      const event = await makeEvent();
+      // Inserted out of order, so insertion order can't pass for the order of the kit.
+      await makeKitLine(kit.id, { assetId: asset.id, createdAt: LATEST });
+      await makeKitLine(kit.id, { categoryId: category.id, quantity: FLOOR_PIECES, notes: NOTE, createdAt: EARLIER });
+      await makeKitLine(kit.id, { assetId: asset.id, quantity: RAISED_QUANTITY, createdAt: LATER });
+
+      const response = await addKitToEvent(event.id, { kitId: kit.id });
+
+      expect(response.status).toBe(HTTP_CREATED);
+      expect(response.body).toEqual({ added: 3 });
+      const lines = await eventLines(event.id);
+      expect(lines.map(({ categoryId, assetId, quantity, notes }) => ({ categoryId, assetId, quantity, notes }))).toEqual([
+        { categoryId: category.id, assetId: null, quantity: FLOOR_PIECES, notes: NOTE },
+        { categoryId: null, assetId: asset.id, quantity: RAISED_QUANTITY, notes: null },
+        { categoryId: null, assetId: asset.id, quantity: CRATES, notes: null },
+      ]);
+      for (const line of lines) expect(line).toMatchObject({ covered: 0, reservations: [] });
+    });
+
+    it('adds a new line instead of merging with one the event already lists', async () => {
+      const kit = await makeKit();
+      const asset = await makeAsset();
+      const event = await makeEvent();
+      await makeKitLine(kit.id, { assetId: asset.id, quantity: RAISED_QUANTITY });
+      await prisma.eventRequirement.create({
+        data: { eventId: event.id, assetId: asset.id, quantity: LISTED_QUANTITY, notes: NOTE },
+      });
+      const [listed] = await eventLines(event.id);
+
+      await addKitToEvent(event.id, { kitId: kit.id });
+
+      const lines = await eventLines(event.id);
+      expect(lines).toEqual([listed, expect.objectContaining({ assetId: asset.id, quantity: RAISED_QUANTITY })]);
+    });
+
+    it('leaves the event alone when the kit changes later', async () => {
+      const kit = await makeKit();
+      const category = await makeCategory();
+      const event = await makeEvent();
+      const changed = await makeKitLine(kit.id, { categoryId: category.id });
+      const removed = await makeKitLine(kit.id, { categoryId: category.id, quantity: FLOOR_PIECES });
+      await addKitToEvent(event.id, { kitId: kit.id });
+      const copied = await eventLines(event.id);
+      expect(copied).toHaveLength(2);
+
+      const update = await request(app).put(lineUrl(kit.id, changed.id)).set(auth).send({ quantity: RAISED_QUANTITY });
+      const removal = await request(app).delete(lineUrl(kit.id, removed.id)).set(auth);
+
+      expect(update.status).toBe(HTTP_OK);
+      expect(removal.status).toBe(HTTP_NO_CONTENT);
+      expect(await eventLines(event.id)).toEqual(copied);
+    });
+
+    it('answers 409 for an empty kit and 400 for an unknown one, adding nothing', async () => {
+      const kit = await makeKit();
+      const event = await makeEvent();
+
+      const empty = await addKitToEvent(event.id, { kitId: kit.id });
+      const unknown = await addKitToEvent(event.id, { kitId: UNKNOWN_ID });
+
+      expect(empty.status).toBe(HTTP_CONFLICT);
+      expect(empty.body.error).toBe('This kit is empty');
+      expect(unknown.status).toBe(HTTP_BAD_REQUEST);
+      expect(unknown.body.error).toBe('Kit not found');
+      expect(await eventLines(event.id)).toEqual([]);
+    });
+
+    it.each(INVALID_REQUIRED_TEXT)('rejects the kitId %j', async (kitId) => {
+      const event = await makeEvent();
+
+      const response = await addKitToEvent(event.id, { kitId });
+
+      expect(response.status).toBe(HTTP_BAD_REQUEST);
+      expect(response.body.error).toBe('Kit is required');
+    });
+
+    it('answers 404 for an unknown event and 401 when not logged in', async () => {
+      const kit = await makeKit();
+      const event = await makeEvent();
+
+      const unknown = await addKitToEvent(UNKNOWN_ID, { kitId: kit.id });
+      const anonymous = await request(app).post(`${requirementsUrl(event.id)}/add-kit`).send({ kitId: kit.id });
+
+      expect(unknown.status).toBe(HTTP_NOT_FOUND);
+      expect(anonymous.status).toBe(HTTP_UNAUTHORIZED);
     });
   });
 

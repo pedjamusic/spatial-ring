@@ -11,6 +11,7 @@ export const requirementsApi = {
   remove: (eventId, lineId) => lines(eventId).remove(lineId),
   pullSheet: (eventId, options) => resource(`events/${eventId}/pull-sheet`).list(undefined, options),
   autoFill: (eventId) => resource(`events/${eventId}/requirements/auto-fill`).create(),
+  addKit: (eventId, kitId) => resource(`events/${eventId}/requirements/add-kit`).create({ kitId }),
   candidates: (eventId, lineId, options) => lines(eventId).get(`${lineId}/candidates`, options),
   setReservation: (eventId, lineId, assetId, quantity) =>
     reservations(eventId, lineId).update(assetId, { quantity }),
