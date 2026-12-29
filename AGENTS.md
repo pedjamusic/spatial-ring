@@ -55,6 +55,8 @@ tool's own instructions say which model fills each role.
 - `main` only receives work the user has confirmed with a manual test ("Pass"). Small change: work
   on `main`. Anything committed before "Pass" (phases, long or overnight sessions, a review PR) goes
   on a branch; open a PR only when asked.
+- A task with several steps gets its own branch before the first commit. Each "Pass" commits there; it is
+  merged into `main` after the last step.
 - After "Pass", without asking again. When a task has several steps, a "Pass" on one commits that step;
   the list below runs once, after the last one:
   1. Mark the task done in `TODO.md`: keep the existing checkbox, effort tag (`⚡ quick`, `🟢 easy`,
