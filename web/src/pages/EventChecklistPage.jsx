@@ -1,49 +1,66 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { PageHeader } from "../components/layout/PageHeader";
 import { H1 } from "../components/typography/H1";
 import LoadingSpinner from "../components/LoadingSpinner";
 import Checklist from "../components/requirements/Checklist";
 import LoadError from "../components/requirements/LoadError";
-import { requirementsApi } from "../components/requirements/requirementsApi";
+import {
+  getChecklist,
+  isOutdated,
+  isStalled,
+  markOutdated,
+  subscribe,
+  sync,
+  watch,
+} from "../components/requirements/checklistQueue";
 import { secondaryButton } from "../components/requirements/styles";
-import { resource } from "../lib/api";
-import { REQUEST_TIMEOUT_MS } from "../lib/connection";
+
+// On a bad signal a request takes 15 s to give up: the saved checklist doesn't wait for it.
+const OPEN_WAIT_MS = 4000;
 
 export default function EventChecklistPage() {
   const { id } = useParams();
   const location = useLocation();
-  const [result, setResult] = useState(null);
+  const record = useSyncExternalStore(subscribe, () => getChecklist(id));
+  const stalled = useSyncExternalStore(subscribe, () => isStalled(id));
+  const outdated = useSyncExternalStore(subscribe, () => isOutdated(id));
+  const [openedId, setOpenedId] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-    (async () => {
-      try {
-        const [event, sheet] = await Promise.all([
-          resource("events").get(id, { signal }),
-          requirementsApi.pullSheet(id, { signal }),
-        ]);
-        if (!cancelled) setResult({ id, event, sheet });
-      } catch {
-        if (!cancelled) setResult({ id, failed: true });
-      }
-    })();
+    let timer;
+    const open = () => {
+      // Or the timer would call a list old that has just loaded.
+      clearTimeout(timer);
+      if (!cancelled) setOpenedId(id);
+    };
+    const run = sync(id, { reload: true });
+    // With nothing saved on the phone there is nothing to show until the run ends.
+    if (getChecklist(id)) {
+      timer = setTimeout(() => {
+        // The load is still hanging, so what opens is the old list.
+        markOutdated(id);
+        open();
+      }, OPEN_WAIT_MS);
+    }
+    run.then(open);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [id, attempt]);
 
+  useEffect(() => watch(id), [id]);
+
   function retry() {
-    setResult(null);
+    setOpenedId(null);
     setAttempt((current) => current + 1);
   }
 
-  // A result for another event counts as still loading, so one event's gear never shows under another.
-  if (result?.id !== id) return <LoadingSpinner label="Loading checklist..." />;
-
-  const { event, sheet, failed } = result;
+  // Another event counts as still loading, so one event's gear never shows under another.
+  if (openedId !== id) return <LoadingSpinner label="Loading checklist..." />;
 
   return (
     <div className="grid grid-cols-1 gap-y-4">
@@ -56,12 +73,12 @@ export default function EventChecklistPage() {
         </Link>
       </div>
 
-      {failed ? (
+      {!record ? (
         <LoadError onRetry={retry}>Could not load the checklist.</LoadError>
       ) : (
         <>
-          <p className="break-words text-lg font-semibold text-gray-900 dark:text-gray-100">{event.name}</p>
-          <Checklist eventId={id} initialSheet={sheet} />
+          <p className="break-words text-lg font-semibold text-gray-900 dark:text-gray-100">{record.name}</p>
+          <Checklist eventId={id} checklist={record} stalled={stalled} outdated={outdated} />
         </>
       )}
     </div>

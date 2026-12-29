@@ -218,11 +218,19 @@ Rows are grouped and ordered as on the sheet, and one tap on a row ticks all uni
 - **A partly ticked row** reads "2 of 4", and a tap ticks the rest. A tap on a full row unticks it.
 - **A ± button saves part of a row** (3 of 4 mics) on rows with more than one unit. It opens a counter that starts
   at the stored count, or at all of them if that is none. Load-out can't go below what is already back, and
-  Load-in can't go above what is out. Save closes it at once; after a failed save, ± shows the same number again.
+  Load-in can't go above what is out. Save closes it at once.
 - **Load-in lists only what went out**, and says how many items were never ticked out.
-- **A row shows "Saving…"** until the server answers. A tick that fails shows "Not saved" until the row is tapped
-  again or a reload shows the wanted count. There is no offline queue.
-- **Other phones' ticks arrive** on a tab change, on returning to the page and after a failed tick.
+- **A tick is saved on the phone first, then sent** (`checklistQueue.js`), one at a time. The row counts as ticked
+  at once and shows "Saving…", or "Waiting" when it could not be sent. Load-in lists gear whose load-out tick still
+  waits. Ticks survive a reload, and are sent again on a new tick, when the connection or the page comes back, and
+  every 30 seconds while the page is on screen.
+- **Another phone's count is never overwritten unseen.** The tick that lost shows "Not saved" next to the stored
+  count, also after a reload. Tap the row to try again, or save the right number with ±.
+- **The phone keeps the last pull sheet** of each event it opened and shows it when the server doesn't answer, with
+  "list from" and its time. It is dropped 30 days after its last load, unless ticks are still on it.
+- **Other phones' ticks arrive** on a tab change, on returning to the page and after a refused tick.
+- **Still to come:** an expired login leaves the page (the ticks stay on the phone), ticks are sent only while that
+  event's checklist is open, and the app itself doesn't open without signal.
 
 **Kits.** A kit is a named list of lines like an event's, e.g. "Small stage floor": 17 full floor pieces,
 1 half piece, 1 cable crate.

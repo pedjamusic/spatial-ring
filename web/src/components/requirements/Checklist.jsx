@@ -1,23 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Checkbox, Group, Input, NumberField, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
-import { REQUEST_TIMEOUT_MS, isConnectionError } from "../../lib/connection";
+import { formatDateTime } from "../../lib/formatDateTime";
 import { inputClasses } from "../../lib/formStyles";
 import { toast } from "../../lib/toast";
+import { addTick, sync } from "./checklistQueue";
 import {
   DIRECTION,
   checklistStorages,
   counterRange,
-  mergeReload,
-  mergeTick,
   neverOutCount,
   openingDirection,
   rowState,
-  settleTicks,
   tickQuantity,
 } from "./checklistRules";
 import { assetLabel } from "./lineRules";
-import { requirementsApi } from "./requirementsApi";
 import { card, emptyNote, focusRing, primaryButton, secondaryButton, sectionHeading } from "./styles";
+import { localItem, waitingCount } from "./tickRules";
 
 const TABS = [
   { id: DIRECTION.OUT, label: "Load-out" },
@@ -35,10 +33,10 @@ const DASH_PATH = "M3 7h8";
 
 // 44 px, the smallest comfortable touch target.
 const TOUCH_SIZE = "size-11 shrink-0";
-const STEP_BUTTON = `${secondaryButton} ${TOUCH_SIZE} text-lg data-[pending]:opacity-60`;
+const STEP_BUTTON = `${secondaryButton} ${TOUCH_SIZE} text-lg`;
 const WHOLE_NUMBERS = { maximumFractionDigits: 0 };
 
-function Counter({ item, direction, saving, edit, onEdit, onSave }) {
+function Counter({ item, direction, edit, onEdit, onSave }) {
   const { min, max, start } = counterRange(item, direction);
   const stored = item[direction];
   // An edit only holds for the stored count it was made on. When that changes, by a tap on the row or
@@ -49,8 +47,6 @@ function Counter({ item, direction, saving, edit, onEdit, onSave }) {
 
   function submit(event) {
     event.preventDefault();
-    // Enter still submits a one-field form while the button is pending.
-    if (saving) return;
     if (valid) onSave(count);
     else toast.error(`Enter a number from ${min} to ${max}`);
   }
@@ -68,7 +64,6 @@ function Counter({ item, direction, saving, edit, onEdit, onSave }) {
         commitBehavior="validate"
         validationBehavior="aria"
         isInvalid={!valid}
-        isReadOnly={saving}
       >
         <Group className="flex items-center gap-1">
           <Button slot="decrement" className={STEP_BUTTON}>−</Button>
@@ -78,31 +73,26 @@ function Counter({ item, direction, saving, edit, onEdit, onSave }) {
         </Group>
       </NumberField>
       <span>of {max}</span>
-      <Button
-        type="submit"
-        isPending={saving}
-        className={`${primaryButton} ml-auto min-h-11 data-[pending]:opacity-60`}
-      >
+      <Button type="submit" className={`${primaryButton} ml-auto min-h-11`}>
         Save
       </Button>
     </form>
   );
 }
 
-function Row({ item, direction, state, onTick }) {
-  const { total, ticked, saving, failed } = state;
+function Row({ item, direction, state, stalled, onTick }) {
+  const { total, ticked, full, waiting, refused } = state;
   const [open, setOpen] = useState(false);
   // { stored, count } from the counter.
   const [edit, setEdit] = useState(null);
   const toggle = useRef(null);
   const adjustable = total > 1;
-  const full = ticked >= total;
   const marked = ticked > 0;
   const partly = marked && !full;
 
   function toggleCounter() {
-    // Opens at the stored count, but shows a number that failed to save again.
-    if (!open && !failed) setEdit(null);
+    // Opens at the row's count, so Save after another phone's change accepts it.
+    if (!open) setEdit(null);
     setOpen(!open);
   }
 
@@ -119,10 +109,8 @@ function Row({ item, direction, state, onTick }) {
         <Checkbox
           isSelected={full}
           isIndeterminate={partly}
-          // Read-only, not disabled: a disabled control drops keyboard focus.
-          isReadOnly={saving}
           onChange={() => onTick(tickQuantity(item, direction))}
-          className={`flex min-h-13 min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-sm text-gray-900 data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-blue-600 data-[readonly]:cursor-default dark:text-neutral-100 ${saving ? "opacity-60" : ""}`}
+          className="flex min-h-13 min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-sm text-gray-900 data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-blue-600 dark:text-neutral-100"
         >
           <span aria-hidden="true" className={`${BOX} ${marked ? BOX_MARKED : BOX_EMPTY}`}>
             {marked && (
@@ -139,8 +127,8 @@ function Row({ item, direction, state, onTick }) {
               the rows below would move away from under the next tap. */}
           <span className="min-w-16 shrink-0 text-right">
             <span className="block tabular-nums">{partly ? `${ticked} of ${total}` : `× ${total}`}</span>
-            {saving && <span className="block text-xs">Saving…</span>}
-            {failed && <span className="block text-xs font-medium text-red-700 dark:text-red-400">Not saved</span>}
+            {waiting && <span className="block text-xs">{stalled ? "Waiting" : "Saving…"}</span>}
+            {refused && <span className="block text-xs font-medium text-red-700 dark:text-red-400">Not saved</span>}
           </span>
         </Checkbox>
         {adjustable ? (
@@ -148,7 +136,6 @@ function Row({ item, direction, state, onTick }) {
             ref={toggle}
             aria-label={`Set how many of ${assetLabel(item)}`}
             aria-expanded={open}
-            isPending={saving}
             onPress={toggleCounter}
             className={STEP_BUTTON}
           >
@@ -160,75 +147,35 @@ function Row({ item, direction, state, onTick }) {
         )}
       </div>
       {adjustable && open && (
-        <Counter item={item} direction={direction} saving={saving} edit={edit} onEdit={setEdit} onSave={save} />
+        <Counter item={item} direction={direction} edit={edit} onEdit={setEdit} onSave={save} />
       )}
     </div>
   );
 }
 
-export default function Checklist({ eventId, initialSheet }) {
-  const [sheet, setSheet] = useState(initialSheet);
+export default function Checklist({ eventId, checklist, stalled, outdated }) {
+  const { sheet, ticks } = checklist;
+  // The sheet as this phone sees it, waiting ticks included.
+  const localStorages = sheet.storages.map((storage) => ({
+    ...storage,
+    items: storage.items.map((item) => localItem(item, ticks[item.id])),
+  }));
   // Set once: ticking the last row must not move the crew to the other tab.
-  const [direction, setDirection] = useState(() => openingDirection(initialSheet.storages));
-  // { [assetId]: { direction, quantity, status: "saving" | "failed" } }
-  const [ticks, setTicks] = useState({});
-  // The running reload, and the items whose tick was answered since it began.
-  const reloading = useRef(null);
-  const answered = useRef(new Set());
+  const [direction, setDirection] = useState(() => openingDirection(localStorages));
   const loadOutTab = useRef(null);
 
-  const reload = useCallback(async () => {
-    // The newest reload wins, so ten failed ticks don't download the sheet ten times at once.
-    reloading.current?.abort();
-    const controller = new AbortController();
-    reloading.current = controller;
-    setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    const answeredIds = new Set();
-    answered.current = answeredIds;
-    try {
-      const reloaded = await requirementsApi.pullSheet(eventId, { signal: controller.signal });
-      setSheet((current) => mergeReload(current, reloaded, answeredIds));
-      setTicks((current) => settleTicks(current, reloaded));
-    } catch {
-      // Quiet: the sheet on screen stays, and the next tick reports its own failure.
+  function tick(item, quantity) {
+    // Without signal the server can't say it.
+    if (quantity < counterRange(item, direction).min) {
+      toast.error(`${item.back} already back, so no fewer can be out`);
+      return;
     }
-  }, [eventId]);
-
-  // Another phone may have ticked while this one was in a pocket.
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") reload();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [reload]);
-
-  async function tick(item, quantity) {
-    const body = { direction, quantity, seen: item[direction] };
-    const entry = { direction, quantity, status: "saving" };
-    setTicks((current) => ({ ...current, [item.id]: entry }));
-    try {
-      const totals = await requirementsApi.tick(eventId, item.id, body, {
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      answered.current.add(item.id);
-      setSheet((current) => mergeTick(current, item.id, totals));
-      setTicks((current) => {
-        const rest = { ...current };
-        delete rest[item.id];
-        return rest;
-      });
-    } catch (err) {
-      setTicks((current) => ({ ...current, [item.id]: { ...entry, status: "failed" } }));
-      // A lost connection shows on the row only: many failed ticks must not stack pop-ups over the list.
-      if (!isConnectionError(err)) toast.error(err.message);
-      reload();
-    }
+    addTick(eventId, item.id, direction, quantity);
   }
 
   function switchTo(next) {
     setDirection(next);
-    reload();
+    sync(eventId, { reload: true });
   }
 
   // The button that calls this goes away with its tab, so focus has to move.
@@ -241,15 +188,28 @@ export default function Checklist({ eventId, initialSheet }) {
     return <p className={emptyNote}>Nothing to tick yet. Reserve gear on the event page.</p>;
   }
 
-  const storages = checklistStorages(sheet.storages, direction).map((storage) => ({
+  const storages = checklistStorages(localStorages, direction, ticks).map((storage) => ({
     ...storage,
     rows: storage.items.map((item) => ({ item, state: rowState(item, direction, ticks[item.id]) })),
   }));
   const rows = storages.flatMap((storage) => storage.rows);
-  // Counts what the server has, not what is still being saved.
-  const done = rows.filter(({ item, state }) => item[direction] >= state.total).length;
-  const failed = rows.filter(({ state }) => state.failed).length;
-  const neverOut = neverOutCount(sheet.storages);
+  const done = rows.filter(({ state }) => state.full).length;
+  // Both tabs: it is what this phone still has to send.
+  const waiting = stalled ? waitingCount(ticks) : 0;
+  const refused = rows.filter(({ state }) => state.refused).length;
+  // The other tab's too: once its toast is gone, nothing else on this one shows it.
+  const otherTab = TABS.find(({ id }) => id !== direction);
+  const refusedThere = Object.values(ticks).filter((itemTicks) => itemTicks[otherTab.id]?.refused).length;
+  const neverOut = neverOutCount(localStorages);
+  const listLine = [
+    rows.length > 0 && `${done} of ${rows.length} ticked`,
+    outdated && `list from ${formatDateTime(checklist.savedAt)}`,
+  ];
+  const unsavedLine = [
+    waiting && `${waiting} waiting to send`,
+    refused && `${refused} not saved`,
+    refusedThere && `${refusedThere} not saved on ${otherTab.label}`,
+  ];
 
   return (
     <Tabs selectedKey={direction} onSelectionChange={switchTo} className="space-y-4">
@@ -261,8 +221,10 @@ export default function Checklist({ eventId, initialSheet }) {
         ))}
       </TabList>
 
-      <p role="status" className="text-sm text-gray-600 dark:text-neutral-300">
-        {rows.length > 0 && `${done} of ${rows.length} ticked${failed ? ` · ${failed} not saved` : ""}`}
+      {/* Room for both lines, or the rows would move under the next tap when the second one appears. */}
+      <p role="status" className="min-h-10 text-sm text-gray-600 dark:text-neutral-300">
+        <span className="block">{listLine.filter(Boolean).join(" · ")}</span>
+        <span className="block">{unsavedLine.filter(Boolean).join(" · ")}</span>
       </p>
 
       <TabPanel key={direction} id={direction} className={`space-y-4 ${focusRing}`}>
@@ -286,6 +248,7 @@ export default function Checklist({ eventId, initialSheet }) {
                     item={item}
                     direction={direction}
                     state={state}
+                    stalled={stalled}
                     onTick={(quantity) => tick(item, quantity)}
                   />
                 </li>

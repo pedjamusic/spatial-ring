@@ -12,9 +12,12 @@ async function handleResponse(response) {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(
+    const error = new Error(
       errorData.error || `Request failed: ${response.statusText}`,
     );
+    // Only for our API's own answers: a proxy's 404 or 502 page during a redeploy says nothing about the request.
+    if (errorData.error) error.status = response.status;
+    throw error;
   }
 
   if (response.status === 204) {

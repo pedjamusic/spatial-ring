@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DIRECTION,
   checklistStorages,
-  mergeReload,
   mergeTick,
   neverOutCount,
   openingDirection,
   rowState,
-  settleTicks,
   tickQuantity,
   counterRange,
 } from "./checklistRules";
@@ -25,11 +23,22 @@ describe("checklistStorages", () => {
   ];
 
   it("lists everything in the given order on load-out", () => {
-    expect(ids(checklistStorages(storages, OUT))).toEqual([["z", ["c", "b", "a"]], ["empty", ["d"]], ["y", ["e"]]]);
+    expect(ids(checklistStorages(storages, OUT, {}))).toEqual([["z", ["c", "b", "a"]], ["empty", ["d"]], ["y", ["e"]]]);
   });
 
   it("lists only what went out on load-in and drops storages left empty", () => {
-    expect(ids(checklistStorages(storages, BACK))).toEqual([["z", ["b", "a"]], ["y", ["e"]]]);
+    expect(ids(checklistStorages(storages, BACK, {}))).toEqual([["z", ["b", "a"]], ["y", ["e"]]]);
+  });
+
+  it("keeps an item with a refused tick listed when nothing of it is out", () => {
+    const ticks = { d: { out: { quantity: 1, refused: true } } };
+    expect(ids(checklistStorages(storages, BACK, ticks))).toEqual([["z", ["b", "a"]], ["empty", ["d"]], ["y", ["e"]]]);
+  });
+
+  it("lists the same items before and after a waiting untick is saved", () => {
+    // "d" was unticked on this phone, so its count is already 0.
+    const waiting = { d: { out: { quantity: 0, seen: 1, sent: [] } } };
+    expect(ids(checklistStorages(storages, BACK, waiting))).toEqual(ids(checklistStorages(storages, BACK, {})));
   });
 });
 
@@ -79,23 +88,25 @@ describe("counterRange", () => {
 });
 
 describe("rowState", () => {
-  const stored = item("a", 4, 1);
-  const tick = (status) => ({ direction: OUT, quantity: 4, status });
+  const local = item("a", 4, 1);
+  const waiting = { quantity: 1, seen: 0, sent: [] };
+  const refused = { quantity: 4, refused: true };
 
-  it("shows the wanted count while saving", () => {
-    expect(rowState(stored, OUT, tick("saving"))).toEqual({ total: 4, ticked: 4, saving: true, failed: false });
+  it("shows the item's count and a waiting tick", () => {
+    expect(rowState(local, OUT, { out: waiting })).toEqual({ total: 4, ticked: 1, full: false, waiting: true, refused: false });
   });
 
-  it("shows the stored count and the failure after a tick failed", () => {
-    expect(rowState(stored, OUT, tick("failed"))).toEqual({ total: 4, ticked: 1, saving: false, failed: true });
+  it("doesn't count 0 of 0 as done", () => {
+    expect(rowState(item("a", 4), BACK).full).toBe(false);
   });
 
-  it("shows a failure only under its own direction", () => {
-    expect(rowState(stored, BACK, tick("failed")).failed).toBe(false);
+  it("shows a refused tick as not saved, not as waiting", () => {
+    expect(rowState(local, OUT, { out: refused })).toMatchObject({ waiting: false, refused: true });
   });
 
-  it("stays locked under the other direction while saving, showing the stored count", () => {
-    expect(rowState(stored, BACK, tick("saving"))).toMatchObject({ ticked: 0, saving: true });
+  it("shows a tick only under its own direction", () => {
+    expect(rowState(local, BACK, { out: waiting })).toMatchObject({ waiting: false, refused: false });
+    expect(rowState(local, BACK, { out: refused })).toMatchObject({ waiting: false, refused: false });
   });
 });
 
@@ -108,28 +119,5 @@ describe("mergeTick", () => {
 
     expect(next).toEqual({ hasGearWindow: true, storages: [storage("s", item("a", 4), item("b", 3, 3, 1))] });
     expect(sheet).toEqual(before);
-  });
-});
-
-describe("mergeReload", () => {
-  it("takes the reloaded counts, except for ticks answered while it was loading", () => {
-    const current = { storages: [storage("s", item("a", 4, 4), item("b", 2))] };
-    const reloaded = { storages: [storage("s", item("a", 4), item("b", 2, 2), item("c", 1))] };
-
-    expect(mergeReload(current, reloaded, new Set(["a"]))).toEqual({
-      storages: [storage("s", item("a", 4, 4), item("b", 2, 2), item("c", 1))],
-    });
-  });
-});
-
-describe("settleTicks", () => {
-  it("drops only the failed ticks whose wanted count is stored", () => {
-    const sheet = { storages: [storage("s", item("a", 4, 4), item("b", 4, 1), item("c", 4, 4))] };
-    const tick = (status) => ({ direction: OUT, quantity: 4, status });
-
-    expect(settleTicks({ a: tick("failed"), b: tick("failed"), c: tick("saving") }, sheet)).toEqual({
-      b: tick("failed"),
-      c: tick("saving"),
-    });
   });
 });

@@ -15,8 +15,11 @@ const item = (id, name, quantity, out = 0, back = 0) => ({
   out,
   back,
 });
-const render = (...storages) =>
-  renderToStaticMarkup(<Checklist eventId="e" initialSheet={{ storages, shortages: [], hasGearWindow: true }} />);
+const renderRecord = (storages, ticks, stalled) => {
+  const checklist = { sheet: { storages, shortages: [], hasGearWindow: true }, ticks };
+  return renderToStaticMarkup(<Checklist eventId="e" checklist={checklist} stalled={stalled} />);
+};
+const render = (...storages) => renderRecord(storages, {}, false);
 const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const all = (html, tag) => [...html.matchAll(new RegExp(`<${tag}[ >].*?</${tag}>`, "g"))].map((match) => text(match[0]));
 const selectedTab = (html) => text(html.match(/<div[^>]*aria-selected="true"[^>]*>.*?<\/div>/)[0]);
@@ -47,6 +50,29 @@ describe("Checklist", () => {
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toContain('aria-label="Set how many of SM58"');
     expect(buttons[0]).toContain('aria-expanded="false"');
+  });
+
+  it("counts a waiting tick as done on this phone, on both tabs", () => {
+    const ticks = { m: { out: { quantity: 4, seen: 0, sent: [4] } } };
+    const hall = (other) => [{ id: "s", name: "Hall", items: [item("m", "SM58", 4), other] }];
+
+    const loadOut = renderRecord(hall(item("t", "Truss", 3)), ticks, true);
+    expect(selectedTab(loadOut)).toBe("Load-out");
+    expect(all(loadOut, "li")).toEqual(["SM58 B2 × 4 Waiting ±", "Truss B2 × 3 ±"]);
+    expect(text(loadOut)).toContain("1 of 2 ticked 1 waiting to send");
+
+    const loadIn = renderRecord(hall(item("a", "Amp", 2, 2, 1)), ticks, true);
+    expect(selectedTab(loadIn)).toBe("Load-in");
+    expect(all(loadIn, "li")).toEqual(["SM58 B2 × 4 ±", "Amp B2 1 of 2 ±"]);
+    expect(text(loadIn)).toContain("1 waiting to send");
+  });
+
+  it("says on one tab that a tick was refused on the other", () => {
+    const ticks = { m: { out: { quantity: 4, refused: true } } };
+    const items = [item("m", "SM58", 4), item("a", "Amp", 2, 2, 1)];
+    const html = renderRecord([{ id: "s", name: "Hall", items }], ticks, false);
+    expect(selectedTab(html)).toBe("Load-in");
+    expect(text(html)).toContain("0 of 2 ticked 1 not saved on Load-out");
   });
 
   it("says there is nothing to tick without items", () => {

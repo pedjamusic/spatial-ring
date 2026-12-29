@@ -5,6 +5,7 @@ const lines = (eventId) => resource(`events/${eventId}/requirements`);
 const reservations = (eventId, lineId) => resource(`events/${eventId}/requirements/${lineId}/reservations`);
 
 export const requirementsApi = {
+  event: (eventId, options) => resource("events").get(eventId, options),
   list: (eventId, options) => lines(eventId).list(undefined, options),
   create: (eventId, body) => lines(eventId).create(body),
   update: (eventId, lineId, body) => lines(eventId).update(lineId, body),
