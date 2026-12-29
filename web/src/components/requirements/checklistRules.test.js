@@ -8,7 +8,8 @@ import {
   openingDirection,
   rowState,
   settleTicks,
-  tickBody,
+  tickQuantity,
+  counterRange,
 } from "./checklistRules";
 
 const { OUT, BACK } = DIRECTION;
@@ -37,8 +38,12 @@ describe("openingDirection", () => {
     expect(openingDirection([storage("s", item("a", 1, 1), item("b", 4, 3))])).toBe(OUT);
   });
 
-  it("is back once all is out, whatever has returned", () => {
-    expect(openingDirection([storage("s", item("a", 1, 1, 1), item("b", 4, 4))])).toBe(BACK);
+  it("is back once all is out, with nothing returned yet", () => {
+    expect(openingDirection([storage("s", item("a", 1, 1), item("b", 4, 4))])).toBe(BACK);
+  });
+
+  it("is back as soon as anything is back, even with gear still to go", () => {
+    expect(openingDirection([storage("s", item("a", 4)), storage("t", item("b", 4, 2, 1))])).toBe(BACK);
   });
 });
 
@@ -48,16 +53,28 @@ describe("neverOutCount", () => {
   });
 });
 
-describe("tickBody", () => {
+describe("tickQuantity", () => {
   it("ticks an empty or partly ticked row fully", () => {
-    expect(tickBody(item("a", 4), OUT)).toEqual({ direction: OUT, quantity: 4, seen: 0 });
-    expect(tickBody(item("a", 4, 2), OUT)).toEqual({ direction: OUT, quantity: 4, seen: 2 });
-    expect(tickBody(item("a", 4, 3, 1), BACK)).toEqual({ direction: BACK, quantity: 3, seen: 1 });
+    expect(tickQuantity(item("a", 4), OUT)).toBe(4);
+    expect(tickQuantity(item("a", 4, 2), OUT)).toBe(4);
+    expect(tickQuantity(item("a", 4, 3, 1), BACK)).toBe(3);
   });
 
   it("unticks a full row", () => {
-    expect(tickBody(item("a", 4, 4), OUT)).toEqual({ direction: OUT, quantity: 0, seen: 4 });
-    expect(tickBody(item("a", 4, 3, 3), BACK)).toEqual({ direction: BACK, quantity: 0, seen: 3 });
+    expect(tickQuantity(item("a", 4, 4), OUT)).toBe(0);
+    expect(tickQuantity(item("a", 4, 3, 3), BACK)).toBe(0);
+  });
+});
+
+describe("counterRange", () => {
+  it("counts out from what is back to what is reserved, starting at the stored count or all", () => {
+    expect(counterRange(item("a", 4), OUT)).toEqual({ min: 0, max: 4, start: 4 });
+    expect(counterRange(item("a", 4, 3, 1), OUT)).toEqual({ min: 1, max: 4, start: 3 });
+  });
+
+  it("counts back from nothing to what is out, starting at the stored count or all", () => {
+    expect(counterRange(item("a", 4, 3), BACK)).toEqual({ min: 0, max: 3, start: 3 });
+    expect(counterRange(item("a", 4, 3, 1), BACK)).toEqual({ min: 0, max: 3, start: 1 });
   });
 });
 

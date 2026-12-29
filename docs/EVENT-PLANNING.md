@@ -212,8 +212,12 @@ named in a warning at the top. Location means the item's home
 
 **Checklist.** The pull sheet for a phone (`/admin/events/:id/checklist`), with a Load-out and a Load-in tab.
 Rows are grouped and ordered as on the sheet, and one tap on a row ticks all units of that item.
-- **It opens on Load-out** while anything is still to go out, otherwise on Load-in. It doesn't switch tabs by itself.
+- **It opens on Load-in** as soon as anything is back or nothing is still to go out, otherwise on Load-out.
+  It doesn't switch tabs by itself.
 - **A partly ticked row** reads "2 of 4", and a tap ticks the rest. A tap on a full row unticks it.
+- **A ± button saves part of a row** (3 of 4 mics) on rows with more than one unit. It opens a counter that starts
+  at the stored count, or at all of them if that is none. Load-out can't go below what is already back, and
+  Load-in can't go above what is out. Save closes it at once; after a failed save, ± shows the same number again.
 - **Load-in lists only what went out**, and says how many items were never ticked out.
 - **A row shows "Saving…"** until the server answers. A tick that fails shows "Not saved" until the row is tapped
   again or a reload shows the wanted count. There is no offline queue.

@@ -14,7 +14,10 @@ export function checklistStorages(storages, direction) {
 }
 
 export function openingDirection(storages) {
-  return allItems(storages).some((item) => item.out < item.quantity) ? DIRECTION.OUT : DIRECTION.BACK;
+  const items = allItems(storages);
+  // Once something is back the show is over, even if some gear never left.
+  const loadingIn = items.some((item) => item.back > 0) || items.every((item) => item.out >= item.quantity);
+  return loadingIn ? DIRECTION.BACK : DIRECTION.OUT;
 }
 
 export const neverOutCount = (storages) => allItems(storages).filter((item) => item.out === 0).length;
@@ -32,11 +35,18 @@ export function rowState(item, direction, entry) {
   };
 }
 
-// A partly ticked row becomes fully ticked.
-export function tickBody(item, direction) {
+// What a tap on the row asks for: a partly ticked row becomes fully ticked, a full one empty.
+export function tickQuantity(item, direction) {
   const total = rowTotal(item, direction);
-  const seen = item[direction];
-  return { direction, quantity: seen >= total ? 0 : total, seen };
+  return item[direction] >= total ? 0 : total;
+}
+
+// The limits of a row's ± counter, and the count it starts from.
+export function counterRange(item, direction) {
+  // What is already back can't be counted as not out.
+  const min = direction === DIRECTION.OUT ? item.back : 0;
+  const max = rowTotal(item, direction);
+  return { min, max, start: item[direction] || max };
 }
 
 export function mergeTick(sheet, assetId, { quantity, out, back }) {

@@ -30,15 +30,23 @@ describe("Checklist", () => {
     );
     expect(selectedTab(html)).toBe("Load-out");
     expect(all(html, "h2")).toEqual(["Zagreb", "Unknown location"]);
-    expect(all(html, "li")).toEqual(["Zoom B2 2 of 4", "Amp B2 × 1", "Truss B2 × 3"]);
+    expect(all(html, "li")).toEqual(["Zoom B2 2 of 4 ±", "Amp B2 × 1", "Truss B2 × 3 ±"]);
     expect(text(html)).toContain("1 of 3 ticked");
     expect(text(html)).not.toContain("never ticked out");
   });
 
-  it("opens on Load-in once all is out", () => {
-    const html = render({ id: "s", name: "Hall", items: [item("a", "Amp", 2, 2, 1)] });
+  it("opens on Load-in as soon as anything is back, even with gear still to go", () => {
+    const html = render({ id: "s", name: "Hall", items: [item("a", "Amp", 2, 2, 1), item("t", "Truss", 3)] });
     expect(selectedTab(html)).toBe("Load-in");
-    expect(all(html, "li")).toEqual(["Amp B2 1 of 2"]);
+    expect(all(html, "li")).toEqual(["Amp B2 1 of 2 ±"]);
+  });
+
+  it("offers a closed counter only on rows with more than one unit", () => {
+    const html = render({ id: "s", name: "Hall", items: [item("a", "Amp", 1), item("m", "SM58", 4)] });
+    const buttons = html.match(/<button[^>]*aria-label="Set how many of [^>]*>/g);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toContain('aria-label="Set how many of SM58"');
+    expect(buttons[0]).toContain('aria-expanded="false"');
   });
 
   it("says there is nothing to tick without items", () => {
