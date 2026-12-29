@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.8.6] - 2026-12-29
+
+### Check-Out And Return Checklist
+
+- New **Checklist** page for phones, opened from the pull sheet, with a **Load-out** and a **Load-in** tab. One tap on a row ticks all of that item out or back.
+- A **±** button on rows with more than one unit saves part of a row, for example 3 of 4 mics. A number outside the limits is refused with a message.
+- The page opens on Load-in as soon as anything is back or everything is out, otherwise on Load-out. Load-in lists only what went out and says how many items never did.
+- A row shows "Saving…" until the server answers and "Not saved" if the save fails. It needs a connection: working offline is a separate task.
+- Two phones can tick the same event. A tick sets the total and carries the count the phone last showed, so an old screen can't overwrite a newer count, and repeating a request changes nothing.
+- Gear that is out is protected: its reservation, requirement line and event can't be deleted until it is back, and a reservation can't drop below what went out. Movements made by the checklist can't be edited or deleted on the Movements page.
+- Not included: gear that is overdue doesn't block later events yet, and an asset's status is never changed.
+- API: `PUT /api/events/:eventId/pull-sheet/:assetId`; the pull sheet also returns `out` and `back` per item.
+- Needs the `20261229150000_movement_reservation` migration: run `prisma migrate deploy` before starting the new version.
+
 ## [0.8.5] - 2026-12-29
 
 ### Accessory Rules

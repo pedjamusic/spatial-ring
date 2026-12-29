@@ -27,7 +27,8 @@ Goal: "this event has these requirements — what do we pull, and do we have it?
 - [x] `🟢 easy` **Copy requirements from a past event**
 
 **Milestone 3 — Load-out / load-in**
-- [ ] `🔴 large` **Check-out and return against the pull sheet** — phone checklist, writes movements linked to reservations
+- [x] `🔴 large` **Check-out and return against the pull sheet** — phone checklist, writes movements linked to reservations
+- [ ] `🔴 large` **Checklist works offline** — the signal is poor at load-out and load-in; keep ticks on the phone and send them once it is back
 - [ ] `🟡 medium` **Overdue-aware availability** — gear out and not returned blocks later events
 
 **Milestone 4 — AI requirement draft**

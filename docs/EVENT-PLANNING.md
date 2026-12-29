@@ -1,8 +1,9 @@
 # Event Planning — Design
 
 Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
-auto-fill and the pull sheet are in. Of milestone 2 the kits API, the Kits page, adding a kit to an event,
-copying another event's requirements and accessory rules are in; milestones 3 and 4 are not started. Roadmap and progress live in
+auto-fill and the pull sheet are in, and so is milestone 2: kits, copying another event's requirements and
+accessory rules. Of milestone 3 the check-out and return checklist is in; working offline and overdue-aware
+availability are not. Milestone 4 is not started. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -29,8 +30,8 @@ Every shortfall is resolved during planning, so nothing on the execution screen 
 |---|---|---|---|
 | Needed | "This show needs 4 vocal mics" | `EventRequirement` | None |
 | Reserved | Imminent, accounted for, set aside | `Reservation` | Unavailable to events whose gear window overlaps |
-| Out | Physically on the truck | `Movement` check-out (milestone 3) | Unavailable to everyone until returned |
-| Back | Returned to its shelf | `Movement` return (milestone 3) | Available again |
+| Out | Physically on the truck | `Movement` check-out (`InUse`) | As reserved; blocking later events while overdue is still to come |
+| Back | Returned to its shelf | `Movement` return (`Stored`) | As reserved until the gear window ends |
 
 ## Model
 
@@ -174,8 +175,8 @@ X.quantity
 ```
 
 The sum is deliberately cautious: two non-overlapping reservations inside the window both count. Exact
-peak-concurrency can replace it later behind the same function. Milestone 3 adds a second source,
-gear checked out and not returned, so overdue gear blocks later events.
+peak-concurrency can replace it later behind the same function. A later task (overdue-aware
+availability in `TODO.md`) adds a second source, gear checked out and not returned, so overdue gear blocks later events.
 
 **Line status.** covered = Σ its reservations. Green when covered = quantity, amber when partly covered,
 red when nothing is covered, or when a date change has pushed reservations past availability (overbooked).
@@ -208,7 +209,7 @@ Storages with nothing reserved are omitted. An item reserved by several lines is
 Items with a storage but no shelf come last in that storage; items with no storage go into an "Unknown
 location" group at the end. Unfilled lines are listed after that as "source / hire". Overbooked items are
 named in a warning at the top. Location means the item's home
-(`restingLocation`) until milestone 3 tracks where gear actually is.
+(`restingLocation`): the checklist doesn't record where returned gear is put.
 
 **Checklist.** The pull sheet for a phone (`/admin/events/:id/checklist`), with a Load-out and a Load-in tab.
 Rows are grouped and ordered as on the sheet, and one tap on a row ticks all units of that item.
@@ -364,10 +365,10 @@ edited on the generic Accessory Rules page.
 
 ## Effect on existing code
 
-- "Reserve" replaced the event "assign asset" flow and its three endpoints. Nothing writes `InUse` movements or
-  sets `Asset.status` from an event any more, and availability no longer sums movements.
-- Existing `InUse` movements stay as history and are not converted, so they don't show on the event page.
-  `Movement` is left alone until milestone 3, which adds check-out and return.
+- "Reserve" replaced the event "assign asset" flow and its three endpoints. From an event, only the
+  checklist writes `InUse` movements; nothing sets `Asset.status`, and availability no longer sums movements.
+- `InUse` movements from before the checklist stay as history. They have no `reservationId`, so the checklist
+  doesn't count them.
 - Requirements and reservations are edited from the event page through dedicated endpoints that validate.
   They get no generic CRUD routes and are hidden from the sidebar in `ui-configs.json`.
 - `Asset.status` is a manual flag; only `Maintenance` affects availability.
