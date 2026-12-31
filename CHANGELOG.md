@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.8.9] - 2026-12-31
+
+### Shorter Event Page
+
+- An event with a real gear list needs much less scrolling. A sample show with about 18 lines went from 4,137 to 2,447 px on desktop and from 5,329 to 3,941 px on a phone.
+- **Lines:** Edit and Delete moved into a "…" menu, and **Reserve** shows only while a line is short. The status, Overbooked and "not ticked back from" stay visible. Kits get the same compact lines.
+- **Removing reserved gear:** a small red X after the item, shown when you point at it and always on a touch screen. After a removal, **Undo** shows for 10 seconds and puts back the same amount.
+- The page asks first where Undo can't fully restore the item: overbooked gear, an event without dates, or gear with checklist ticks.
+- Undo changes nothing if the gear was reserved again meanwhile, and it closes when you leave the event page.
+- **Add form:** one row on desktop. On a phone, How many and Notes share a row. Kits use the same form.
+- **Details:** Location, Starts and Ends share a row, with the duration beside Ends. Name and Created are gone, and a long event name wraps in the title instead of being cut. Live Edit keeps the same fields.
+- API: a line's reservations also return `ticked`. Update the API before the web app, or both together: without it the page offers Undo on gear with ticks too.
+- No migration.
+
 ## [0.8.8] - 2026-12-31
 
 ### Overdue Gear Blocks Later Events
