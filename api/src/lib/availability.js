@@ -1,4 +1,19 @@
+import { movedTotals } from './checkout.js';
 import { GEAR_WINDOW_SELECT, gearWindow, overlaps } from './gearWindow.js';
+import { MOVEMENT_SELECT } from './selects.js';
+
+// Units one reservation takes from the asked window.
+function takenFrom(reservation, window, now) {
+  const event = gearWindow(reservation.requirement.event);
+  // An event without a window blocks every window: blocking is the safe default.
+  if (event === null || overlaps(window, event)) return reservation.quantity;
+  // A running event's gear is still expected back in time, and gear that is late now was not
+  // missing for a window before the event.
+  if (event.end > now || window.start < event.end) return 0;
+  // Overdue. A return may only be waiting on a phone: the late tick frees the gear by itself.
+  const { out, back } = movedTotals([reservation]);
+  return out - back;
+}
 
 // db is the prisma client or a transaction client (a later step calls this inside a transaction
 // with the asset rows locked), so this file never imports prisma itself.
@@ -22,18 +37,17 @@ export async function freeQuantities(db, assetIds, window, excludeEventId) {
         requirement: {
           select: { event: { select: GEAR_WINDOW_SELECT } },
         },
+        movements: { select: MOVEMENT_SELECT },
       },
     }),
   ]);
 
   // Overlap is decided here, not in SQL: Prisma can't express COALESCE plus one day, and one
   // definition of the window (gearWindow) matters more than pushing the filter into the query.
+  const now = new Date();
   const reserved = new Map();
   for (const r of reservations) {
-    const other = gearWindow(r.requirement.event);
-    // An event without a window blocks every window: blocking is the safe default.
-    if (other !== null && !overlaps(window, other)) continue;
-    reserved.set(r.assetId, (reserved.get(r.assetId) ?? 0) + r.quantity);
+    reserved.set(r.assetId, (reserved.get(r.assetId) ?? 0) + takenFrom(r, window, now));
   }
 
   const free = new Map();

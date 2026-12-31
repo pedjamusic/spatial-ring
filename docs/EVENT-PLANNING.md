@@ -2,8 +2,8 @@
 
 Status: **partly built** (agreed 2026-12-06). Requirements, reservations, the event page,
 auto-fill and the pull sheet are in, and so is milestone 2: kits, copying another event's requirements and
-accessory rules. Of milestone 3 the check-out and return checklist is in; working offline and overdue-aware
-availability are not. Milestone 4 is not started. Roadmap and progress live in
+accessory rules. Of milestone 3 the check-out and return checklist, working offline and overdue-aware
+availability are in. Milestone 4 is not started. Roadmap and progress live in
 [`TODO.md`](../TODO.md#roadmap--event-planning); this file records the model and why it is shaped this way.
 
 ## Purpose
@@ -30,7 +30,7 @@ Every shortfall is resolved during planning, so nothing on the execution screen 
 |---|---|---|---|
 | Needed | "This show needs 4 vocal mics" | `EventRequirement` | None |
 | Reserved | Imminent, accounted for, set aside | `Reservation` | Unavailable to events whose gear window overlaps |
-| Out | Physically on the truck | `Movement` check-out (`InUse`) | As reserved; blocking later events while overdue is still to come |
+| Out | Physically on the truck | `Movement` check-out (`InUse`) | Reserved until the gear window ends. After that, what isn't ticked back blocks every later event |
 | Back | Returned to its shelf | `Movement` return (`Stored`) | As reserved until the gear window ends |
 
 ## Model
@@ -171,15 +171,27 @@ hold requirements but not reservations; reserve and auto-fill stay disabled unti
 ```
 X.quantity
   − Σ reservations on X from other events whose window overlaps [a, b]   (other.start < b AND other.end > a)
+  − Σ (out − back) on X from other events that are overdue               (other.end <= now AND a >= other.end)
   − all of it, if X.status = Maintenance
 ```
 
 The sum is deliberately cautious: two non-overlapping reservations inside the window both count. Exact
-peak-concurrency can replace it later behind the same function. A later task (overdue-aware
-availability in `TODO.md`) adds a second source, gear checked out and not returned, so overdue gear blocks later events.
+peak-concurrency can replace it later behind the same function.
+
+**Overdue gear.** Gear that went out and was not ticked back counts as taken once its event's gear window is over.
+It is worked out on every load from the checklist's movements.
+- It blocks every window that starts after that event's window. It never blocks an earlier one, and a running
+  event blocks only its own window.
+- It lasts until someone ticks it back, on that event's checklist.
+- Ticks can arrive late. Gear may show as taken for a while, and frees itself when the tick arrives.
+- Lost gear stays out too. Tick it back, then lower the item's stock. Lowering only the stock subtracts it twice.
+- Gear that goes straight to another show stays out for the first event until ticked back. The app doesn't
+  guess which units moved.
+- Reservations already made on later events stay. They turn overbooked when too little is left.
 
 **Line status.** covered = Σ its reservations. Green when covered = quantity, amber when partly covered,
-red when nothing is covered, or when a date change has pushed reservations past availability (overbooked).
+red when nothing is covered, or when a date change or overdue gear has pushed reservations past availability
+(overbooked).
 
 **"Free right now"** on the asset list is the same calculation for this instant. An event whose dates were
 removed still holds its reservations and blocks every window, so its gear shows as unavailable until it gets
@@ -384,7 +396,8 @@ edited on the generic Accessory Rules page.
 ## Effect on existing code
 
 - "Reserve" replaced the event "assign asset" flow and its three endpoints. From an event, only the
-  checklist writes `InUse` movements; nothing sets `Asset.status`, and availability no longer sums movements.
+  checklist writes `InUse` movements; nothing sets `Asset.status`. Availability counts only movements linked
+  to a reservation, and only for overdue gear.
 - `InUse` movements from before the checklist stay as history. They have no `reservationId`, so the checklist
   doesn't count them.
 - Requirements and reservations are edited from the event page through dedicated endpoints that validate.

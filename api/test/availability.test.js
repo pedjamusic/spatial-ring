@@ -12,6 +12,14 @@ const OTHER_RESERVED = 3;
 const SECOND_RESERVED = 4;
 const NONE_FREE = 0;
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const OUT_QUANTITY = 4;
+const BACK_QUANTITY = 3;
+// Days from now. Only windows around the real current time can be overdue.
+const EARLIER = { out: -5, back: -4 };
+const PAST = { out: -3, back: -2 };
+const RUNNING = { out: -1, back: 1 };
+const NEXT_WEEK = { out: 7, back: 8 };
 
 const day = (n) => new Date(Date.UTC(2027, 5, n)); // June 2027, whole days at 00:00 UTC
 
@@ -37,7 +45,17 @@ async function reserve(event, asset, quantity) {
     data: { requirementId: req.id, assetId: asset.id, quantity, createdById: user.id },
   });
   created.reservations.push(r.id);
+  return r;
 }
+async function tick(event, reservation, { out, back = 0 }) {
+  const { id: reservationId, assetId, createdById: performedById } = reservation;
+  const row = { reservationId, assetId, eventId: event.id, performedById };
+  const data = [{ ...row, type: 'InUse', quantity: out }];
+  if (back > 0) data.push({ ...row, type: 'Stored', quantity: back });
+  await prisma.movement.createMany({ data });
+}
+const fromNow = (days) => new Date(Date.now() + days * DAY_MS);
+const gearDays = ({ out, back }) => ({ gearOutAt: fromNow(out), gearBackAt: fromNow(back) });
 const oneDayShow = (n) => ({ startsAt: day(n), endsAt: day(n) });
 
 async function freeOf(asset, event, excludeEventId) {
@@ -47,6 +65,8 @@ async function freeOf(asset, event, excludeEventId) {
 
 afterEach(async () => {
   const { reservations, requirements, events, assets } = created;
+  // Movements first: their link to the reservation is Restrict.
+  await prisma.movement.deleteMany({ where: { reservationId: { in: reservations } } });
   await prisma.reservation.deleteMany({ where: { id: { in: reservations } } });
   await prisma.eventRequirement.deleteMany({ where: { id: { in: requirements } } });
   await prisma.event.deleteMany({ where: { id: { in: events } } });
@@ -127,6 +147,30 @@ describe('freeQuantities', () => {
     await reserve(a, asset, SECOND_RESERVED);
     await reserve(b, asset, SECOND_RESERVED); // 4 + 4 > 5
     expect(await freeOf(asset, ours, ours.id)).toBe(NONE_FREE);
+  });
+
+  it('keeps only the units not ticked back taken after a past event', async () => {
+    const asset = await makeAsset();
+    const past = await makeEvent(gearDays(PAST));
+    await tick(past, await reserve(past, asset, OUT_QUANTITY), { out: OUT_QUANTITY, back: BACK_QUANTITY });
+    const later = await makeEvent(gearDays(NEXT_WEEK));
+    expect(await freeOf(asset, later, later.id)).toBe(ASSET_QUANTITY - (OUT_QUANTITY - BACK_QUANTITY));
+  });
+
+  it('does not let overdue gear block a window before its event', async () => {
+    const asset = await makeAsset();
+    const past = await makeEvent(gearDays(PAST));
+    await tick(past, await reserve(past, asset, OUT_QUANTITY), { out: OUT_QUANTITY });
+    const earlier = await makeEvent(gearDays(EARLIER));
+    expect(await freeOf(asset, earlier, earlier.id)).toBe(ASSET_QUANTITY);
+  });
+
+  it('does not let gear out on a running event block a later one', async () => {
+    const asset = await makeAsset();
+    const running = await makeEvent(gearDays(RUNNING));
+    await tick(running, await reserve(running, asset, OUT_QUANTITY), { out: OUT_QUANTITY });
+    const later = await makeEvent(gearDays(NEXT_WEEK));
+    expect(await freeOf(asset, later, later.id)).toBe(ASSET_QUANTITY);
   });
 
   it('returns an empty map for no asset ids, and omits unknown ids', async () => {

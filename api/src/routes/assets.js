@@ -6,9 +6,8 @@ import { freeQuantities } from '../lib/availability.js';
 
 const router = express.Router();
 
-// "Free right now", counted from reservations: movements are history until milestone 3, so they
-// no longer feed availability. The window is this instant; with the half-open overlaps() rule it
-// matches events whose gear window contains now.
+// "Free right now": freeQuantities for this instant. With the half-open overlaps() rule a window of
+// no length matches the events whose gear window contains now.
 async function addAvailability(assets) {
   const now = new Date();
   const free = await freeQuantities(prisma, assets.map((asset) => asset.id), { start: now, end: now });
