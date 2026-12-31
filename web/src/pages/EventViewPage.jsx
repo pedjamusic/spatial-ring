@@ -11,11 +11,11 @@ import { formatDateTime } from "../lib/formatDateTime";
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from "../lib/formFieldValues";
 
 function getDurationLabel(startsAt, endsAt) {
-  if (!startsAt || !endsAt) return "Not set";
+  if (!startsAt || !endsAt) return null;
   const start = new Date(startsAt);
   const end = new Date(endsAt);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
-    return "Not set";
+    return null;
 
   const days = Math.round((end - start) / (1000 * 60 * 60 * 24));
   if (days < 0) return "Invalid date range";
@@ -150,13 +150,16 @@ export default function EventViewPage() {
   }
   if (!event) return <div>Event not found</div>;
 
+  const duration = getDurationLabel(event.startsAt, event.endsAt);
+
   return (
     <div className="grid gap-y-4">
       <PageHeader />
 
       <div className="flex min-w-0 items-center gap-2">
-        <div className="min-w-0 flex-1 overflow-hidden">
-          <H1 className="overflow-hidden text-ellipsis whitespace-nowrap">{event.name}</H1>
+        <div className="min-w-0 flex-1">
+          {/* Wraps because the title is the only place the name shows; overrides H1's truncate. */}
+          <H1 className="whitespace-normal break-words">{event.name}</H1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link
@@ -208,24 +211,20 @@ export default function EventViewPage() {
             </button>
           )}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-500">
-              Name
-            </p>
-            {isEditingDetails ? (
+        <div className={`grid ${isEditingDetails ? "gap-4 sm:grid-cols-2" : "gap-x-4 gap-y-2 sm:grid-cols-3"}`}>
+          {isEditingDetails && (
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-500">
+                Name
+              </p>
               <input
                 type="text"
                 value={detailsForm.name}
                 onChange={(e) => handleDetailsChange("name", e.target.value)}
                 className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-0 focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
               />
-            ) : (
-              <p className="mt-1 text-sm text-gray-900 dark:text-gray-100">
-                {event.name}
-              </p>
-            )}
-          </div>
+            </div>
+          )}
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-500">
               Location
@@ -284,42 +283,32 @@ export default function EventViewPage() {
             ) : (
               <p className="mt-1 text-sm text-gray-900 dark:text-gray-100">
                 {formatDateTime(event.endsAt)}
+                {duration && ` (${duration})`}
               </p>
             )}
           </div>
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-500">
-              Duration
-            </p>
-            <p className="mt-1 text-sm text-gray-900 dark:text-gray-100">
-              {getDurationLabel(event.startsAt, event.endsAt)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-500">
-              Created
-            </p>
-            <p className="mt-1 text-sm text-gray-900 dark:text-gray-100">
-              {formatDateTime(event.createdAt)}
-            </p>
-          </div>
-          <div className="sm:col-span-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-500">
-              Notes
-            </p>
-            {isEditingDetails ? (
-              <textarea
-                rows={3}
-                value={detailsForm.notes}
-                onChange={(e) => handleDetailsChange("notes", e.target.value)}
-                className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-0 focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-              />
-            ) : (
-              <p className="mt-1 text-sm text-gray-900 dark:text-gray-100">
-                {event.notes || "No notes."}
-              </p>
-            )}
-          </div>
+          {(isEditingDetails || event.notes) && (
+            <div className="sm:col-span-full">
+              {isEditingDetails ? (
+                <>
+                  <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-neutral-500">
+                    Notes
+                  </p>
+                  <textarea
+                    rows={3}
+                    value={detailsForm.notes}
+                    onChange={(e) => handleDetailsChange("notes", e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-0 focus:border-blue-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+                  />
+                </>
+              ) : (
+                <p className="text-sm text-gray-900 dark:text-gray-100">
+                  <span className="sr-only">Notes: </span>
+                  {event.notes}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
