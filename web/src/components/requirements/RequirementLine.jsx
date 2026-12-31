@@ -1,9 +1,17 @@
+import { Link } from "react-router-dom";
 import Badge from "../ui/Badge";
 import { requirementsApi } from "./requirementsApi";
-import { assetLabel, lineStatus, lineTargetName, MIN_QUANTITY, quantityToSet } from "./lineRules";
+import {
+  assetLabel,
+  lineStatus,
+  lineTargetName,
+  MIN_QUANTITY,
+  notReturnedLead,
+  quantityToSet,
+} from "./lineRules";
 import GearLine from "./GearLine";
 import ReserveMenu from "./ReserveMenu";
-import { secondaryButton } from "./styles";
+import { focusRing, secondaryButton } from "./styles";
 
 export default function RequirementLine({ eventId, line, hasGearWindow, onChanged, onDeleted }) {
   const name = lineTargetName(line);
@@ -58,9 +66,21 @@ export default function RequirementLine({ eventId, line, hasGearWindow, onChange
                 key={reservation.assetId}
                 className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-700 dark:text-neutral-200"
               >
-                <span className="min-w-0 break-words">
+                {/* flex-1: a long reason wraps here instead of pushing Remove onto its own row. */}
+                <div className="min-w-0 flex-1 break-words">
                   {assetLabel(reservation.asset)} × {reservation.quantity}
-                </span>
+                  {reservation.notReturned.map(({ event, quantity }) => (
+                    <p key={event.id} className="text-xs text-gray-500 dark:text-neutral-400">
+                      {notReturnedLead(quantity)}{" "}
+                      <Link
+                        to={`/admin/events/${event.id}/checklist`}
+                        className={`text-blue-600 underline dark:text-blue-400 ${focusRing}`}
+                      >
+                        {event.name}
+                      </Link>
+                    </p>
+                  ))}
+                </div>
                 <button
                   type="button"
                   disabled={busy}

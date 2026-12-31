@@ -7,7 +7,7 @@ import { missingAccessories } from '../lib/accessories.js';
 import { lockAssets, lockEventLines, lockRequirementLine } from '../lib/requirementLock.js';
 import { releaseReservations } from '../lib/releaseReservations.js';
 import { autoFillTargets, planAutoFill } from '../lib/autoFill.js';
-import { freeQuantities, overbookedAssetIds } from '../lib/availability.js';
+import { availability, freeQuantities, overbookedAssets } from '../lib/availability.js';
 import { GEAR_WINDOW_SELECT, gearWindow, NO_GEAR_WINDOW } from '../lib/gearWindow.js';
 import { fittingAssetsWhere } from '../lib/assetFit.js';
 import { ASSET_SUMMARY_SELECT, LINE_FIELDS_SELECT, OLDEST_FIRST } from '../lib/selects.js';
@@ -45,9 +45,11 @@ const LINE_SELECT = {
 // The one place rows become lines, for every endpoint. At most one availability lookup per call.
 async function toLines(event, rows) {
   const assetIds = [...new Set(rows.flatMap((row) => row.reservations.map((r) => r.assetId)))];
-  const overbooked = await overbookedAssetIds(prisma, event.id, gearWindow(event), assetIds);
+  const overbooked = await overbookedAssets(prisma, event.id, gearWindow(event), assetIds);
   return rows.map((row) => ({
     ...row,
+    // Why it is short, said only where it matters: on an over-booked asset.
+    reservations: row.reservations.map((r) => ({ ...r, notReturned: overbooked.get(r.assetId) ?? [] })),
     covered: sumQuantities(row.reservations),
     overbooked: row.reservations.some((r) => overbooked.has(r.assetId)),
   }));
@@ -154,10 +156,12 @@ router.get('/:id/candidates', async (req, res) => {
   });
 
   // No excludeEventId, exactly as the reservations PUT: this event's other lines count as taken.
-  const free = await freeQuantities(prisma, assets.map((a) => a.id), window);
+  const byAsset = await availability(prisma, assets.map((a) => a.id), window);
   const heldByLine = new Map(line.reservations.map((r) => [r.assetId, r.quantity]));
   const data = assets
-    .map((a) => ({ ...a, free: free.get(a.id), reserved: heldByLine.get(a.id) ?? 0 }))
+    // An item deleted since the read above is no longer a candidate.
+    .filter((a) => byAsset.has(a.id))
+    .map((a) => ({ ...a, ...byAsset.get(a.id), reserved: heldByLine.get(a.id) ?? 0 }))
     .sort(compareCandidates(line.assetId));
   res.json({ data });
 });

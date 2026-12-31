@@ -188,6 +188,9 @@ It is worked out on every load from the checklist's movements.
 - Gear that goes straight to another show stays out for the first event until ticked back. The app doesn't
   guess which units moved.
 - Reservations already made on later events stay. They turn overbooked when too little is left.
+- The event page says why, as in "4 not ticked back from Summer Fest". The Reserve menu shows it under every
+  item with overdue gear. An overbooked line shows it under the reservation it concerns. There the event name
+  is a link to that event's checklist, where the gear can be ticked back.
 
 **Line status.** covered = Σ its reservations. Green when covered = quantity, amber when partly covered,
 red when nothing is covered, or when a date change or overdue gear has pushed reservations past availability
@@ -294,7 +297,7 @@ item", because "category" read as adding the whole category to the event.
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
 | GET | `/api/events/:eventId/requirements` | – | 200 `{ data: [line], hasGearWindow, accessories }`, lines oldest first; `accessories` is `[{ asset, quantity, neededFor }]` by name, `asset` and each of `neededFor` as `{ id, name, make, model }` | 404 event |
-| GET | `…/requirements/:id/candidates` | – | 200 `{ data: [{ id, name, make, model, free, reserved }] }` | 404, 409 no gear window |
+| GET | `…/requirements/:id/candidates` | – | 200 `{ data: [{ id, name, make, model, free, reserved, notReturned }] }` | 404, 409 no gear window |
 | POST | `…/requirements` | `{ categoryId \| assetId, quantity, notes? }` | 201 line | 400, 404 event |
 | POST | `…/requirements/auto-fill` | – | 200 `{ reserved, linesShort }`: units added, lines still short | 404 event, 409 no gear window |
 | POST | `…/requirements/add-kit` | `{ kitId }` | 201 `{ added }`: the kit's lines copied, in its order | 400 no or unknown kit, 404 event, 409 empty kit |
@@ -313,6 +316,9 @@ item", because "category" read as adding the whole category to the event.
 - **Candidates are every asset that fits the line**, the requested asset first, then the most free. Assets with
   none free are included so the dropdown can show them disabled. `free` is how many more can be reserved;
   `reserved` is what this line already holds. The fit rule is shared with the reservations PUT (`lib/assetFit.js`).
+- **`notReturned` says which earlier events still have an item out:** `[{ event: { id, name }, quantity }]`,
+  one entry per event, oldest reservation first. Candidates always carry it. A line's reservation carries it
+  only when the item is overbooked for this event and has overdue gear. Otherwise it is `[]`.
 - **Quantity isn't capped at stock.** A shortfall is a real state, shown as "source / hire".
 - Duplicate targets on one event are allowed (different notes, e.g. band vs MC), and so is any category level.
 - A referenced category or asset that doesn't exist is a 400, checked before the insert so the CHECK

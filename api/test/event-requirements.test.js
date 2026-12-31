@@ -27,6 +27,14 @@ const OTHER_EVENT_HOLDS = 2;
 const SIBLING_LINE_HOLDS = 1;
 const THIS_LINE_HOLDS = 1;
 const LARGE_LINE_QUANTITY = 20;
+const LATE_FIRST = 2;
+const LATE_SECOND = 1;
+const LATE_OTHER = 1;
+const MS_PER_DAY = 86_400_000;
+const PAST_START_DAYS = -3;
+const PAST_END_DAYS = -2;
+const NEXT_START_DAYS = 1;
+const NEXT_END_DAYS = 2;
 // June 2027, whole days at 00:00 UTC. Windows are [start, end + 1 day).
 const day = (n) => new Date(Date.UTC(2027, 5, n));
 const SHOW_DATES = { startsAt: day(10), endsAt: day(12) };
@@ -45,6 +53,8 @@ describe('Event requirements API', () => {
   // Children first: the foreign keys are RESTRICT.
   afterEach(async () => {
     const { reservations, requirements, events, assets, categories } = created;
+    // Ticks first: a movement restricts deleting its reservation.
+    await prisma.movement.deleteMany({ where: { assetId: { in: assets } } });
     // Reservations seeded for a requirement the API created are found through the requirement.
     await prisma.reservation.deleteMany({
       where: { OR: [{ id: { in: reservations } }, { requirementId: { in: requirements } }] },
@@ -96,6 +106,14 @@ describe('Event requirements API', () => {
     });
     created.reservations.push(reservation.id);
     return reservation;
+  }
+
+  // Ticked out on the checklist, never ticked back.
+  async function seedOut(reservation, eventId) {
+    const { id: reservationId, assetId, quantity, createdById: performedById } = reservation;
+    await prisma.movement.create({
+      data: { reservationId, assetId, eventId, type: 'InUse', quantity, performedById },
+    });
   }
 
   const lineCount = (eventId) => prisma.eventRequirement.count({ where: { eventId } });
@@ -429,8 +447,8 @@ describe('Event requirements API', () => {
       expect(response.status).toBe(HTTP_OK);
       expect(response.body.hasGearWindow).toBe(true);
       expect(response.body.data[0].reservations).toEqual([
-        { assetId: older.id, quantity: RESERVED_FIRST, asset: { id: older.id, name: older.name, make: 'Shure', model: 'Beta 58' } },
-        { assetId: newer.id, quantity: RESERVED_SECOND, asset: { id: newer.id, name: newer.name, make: 'Shure', model: 'SM58' } },
+        { assetId: older.id, quantity: RESERVED_FIRST, asset: { id: older.id, name: older.name, make: 'Shure', model: 'Beta 58' }, notReturned: [] },
+        { assetId: newer.id, quantity: RESERVED_SECOND, asset: { id: newer.id, name: newer.name, make: 'Shure', model: 'SM58' }, notReturned: [] },
       ]);
       expect(response.body.data[0].overbooked).toBe(false);
     });
@@ -532,6 +550,37 @@ describe('Event requirements API', () => {
     });
   });
 
+  describe('not ticked back', () => {
+    const daysFromNow = (days) => new Date(Date.now() + days * MS_PER_DAY);
+
+    it('gives one reason per earlier event, and none on a reservation that still fits', async () => {
+      const past = await makeEvent({ startsAt: daysFromNow(PAST_START_DAYS), endsAt: daysFromNow(PAST_END_DAYS) });
+      const next = await makeEvent({ startsAt: daysFromNow(NEXT_START_DAYS), endsAt: daysFromNow(NEXT_END_DAYS) });
+      const category = await makeCategory();
+      const short = await makeAsset({ categoryId: category.id, quantity: STOCK });
+      const fine = await makeAsset({ categoryId: category.id, quantity: STOCK });
+      const first = await addLine(past.id, { categoryId: category.id, quantity: STOCK });
+      const second = await addLine(past.id, { categoryId: category.id, quantity: STOCK });
+      await seedOut(await seedReservation(first.body.id, short.id, LATE_FIRST), past.id);
+      await seedOut(await seedReservation(second.body.id, short.id, LATE_SECOND), past.id);
+      await seedOut(await seedReservation(first.body.id, fine.id, LATE_OTHER), past.id);
+      const line = await addLine(next.id, { categoryId: category.id, quantity: LARGE_LINE_QUANTITY });
+      // One more than the past event left behind.
+      await seedReservation(line.body.id, short.id, STOCK - LATE_FIRST - LATE_SECOND + 1);
+      await seedReservation(line.body.id, fine.id, RESERVED_FIRST);
+      const notReturned = [{ event: { id: past.id, name: past.name }, quantity: LATE_FIRST + LATE_SECOND }];
+
+      const listed = await request(app).get(url(next.id)).set(auth);
+      const candidates = await request(app).get(`${url(next.id, line.body.id)}/candidates`).set(auth);
+
+      const [{ overbooked, reservations }] = listed.body.data;
+      expect(overbooked).toBe(true);
+      const reasons = Object.fromEntries(reservations.map((r) => [r.assetId, r.notReturned]));
+      expect(reasons).toEqual({ [short.id]: notReturned, [fine.id]: [] });
+      expect(candidates.body.data.find((a) => a.id === short.id).notReturned).toEqual(notReturned);
+    });
+  });
+
   describe('candidates', () => {
     const candidatesUrl = (eventId, lineId) => `${url(eventId, lineId)}/candidates`;
     const getCandidates = (eventId, lineId) => request(app).get(candidatesUrl(eventId, lineId)).set(auth);
@@ -554,7 +603,7 @@ describe('Event requirements API', () => {
       expect(response.status).toBe(HTTP_OK);
       expect(response.body.data.map((a) => a.id).sort()).toEqual([inCategory.id, inChild.id].sort());
       expect(response.body.data[0]).toEqual({
-        id: expect.any(String), name: expect.any(String), make: 'Shure', model: 'SM58', free: 1, reserved: 0,
+        id: expect.any(String), name: expect.any(String), make: 'Shure', model: 'SM58', free: 1, reserved: 0, notReturned: [],
       });
     });
 

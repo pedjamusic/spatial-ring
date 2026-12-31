@@ -36,6 +36,11 @@ export function lineStatus(line, hasGearWindow) {
   return { label: "Covered", variant: "green" };
 }
 
+// The words before the earlier event's name, the same in the Reserve menu and on a line.
+export function notReturnedLead(quantity) {
+  return `${quantity} not ticked back from`;
+}
+
 // The reservation endpoint SETS the count for an asset, so what the line already holds must be included.
 export function quantityToSet(line, candidate) {
   return candidate.reserved + Math.min(stillShort(line), candidate.free);

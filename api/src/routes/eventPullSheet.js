@@ -1,6 +1,6 @@
 import express from 'express';
 import prisma from '../lib/prisma.js';
-import { overbookedAssetIds } from '../lib/availability.js';
+import { overbookedAssets } from '../lib/availability.js';
 import { DIRECTIONS, limitError, movedTotals, spreadChanges } from '../lib/checkout.js';
 import { sumQuantities } from '../lib/coverage.js';
 import { FieldError, parseOrReject, requiredInt } from '../lib/fields.js';
@@ -58,7 +58,7 @@ router.get('/', async (req, res) => {
   const assetIds = [...new Set(lines.flatMap((line) => line.reservations.map((r) => r.asset.id)))];
   const [categories, overbooked] = await Promise.all([
     prisma.assetCategory.findMany({ select: { id: true, name: true, parentId: true } }),
-    overbookedAssetIds(prisma, eventId, window, assetIds),
+    overbookedAssets(prisma, eventId, window, assetIds),
   ]);
 
   res.json({ ...planPullSheet({ lines, categories, overbooked }), hasGearWindow: window !== null });

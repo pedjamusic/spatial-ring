@@ -46,7 +46,7 @@ function mergeByAsset(lines) {
 
 // lines: [{ id, quantity, notes, category, asset, reservations: [{ quantity, asset, movements }] }], oldest first,
 // where a reserved asset carries shelf, categoryId and restingLocation ({ id, name, visitOrder } | null).
-// categories: [{ id, name, parentId }]. overbooked: Set of asset ids.
+// categories: [{ id, name, parentId }]. overbooked: Map keyed by asset id.
 export function planPullSheet({ lines, categories, overbooked }) {
   const storages = new Map();
   for (const { asset, quantity, out, back, substituteFor } of mergeByAsset(lines)) {

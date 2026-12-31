@@ -15,11 +15,12 @@ import { toast } from "../../lib/toast";
 import { secondaryButton } from "./styles";
 import { LOAD_STATUS } from "./useLines";
 
+// Disabled is a colour and not opacity: a disabled row can say why, and that has to stay readable.
 export function LoadOnOpenMenuItem(props) {
   return (
     <MenuItem
       {...props}
-      className="flex cursor-pointer items-center justify-between gap-3 rounded px-3 py-2 text-sm text-gray-700 outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-60 data-[focused]:bg-gray-300/50 dark:text-gray-200 dark:data-[focused]:bg-neutral-600/25"
+      className="flex cursor-pointer items-center justify-between gap-3 rounded px-3 py-2 text-sm text-gray-700 outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-gray-500 data-[focused]:bg-gray-300/50 dark:text-gray-200 dark:data-[disabled]:text-neutral-400 dark:data-[focused]:bg-neutral-600/25"
     />
   );
 }

@@ -1,6 +1,6 @@
 import LoadOnOpenMenu, { LoadOnOpenMenuItem } from "./LoadOnOpenMenu";
 import { requirementsApi } from "./requirementsApi";
-import { assetLabel, lineTargetName, stillShort } from "./lineRules";
+import { assetLabel, lineTargetName, notReturnedLead, stillShort } from "./lineRules";
 
 // Fetching on every open matters here: free counts go stale as soon as anyone else reserves,
 // so a cached list could offer gear that is already gone.
@@ -24,14 +24,25 @@ export default function ReserveMenu({ eventId, line, hasGearWindow, disabled, on
       {(candidate) => {
         const none = candidate.free <= 0;
         const freeText = none ? "None free" : `${candidate.free} free`;
+        const reasons = candidate.notReturned.map(({ event, quantity }) => ({
+          id: event.id,
+          text: `${notReturnedLead(quantity)} ${event.name}`,
+        }));
         return (
           <LoadOnOpenMenuItem
             id={candidate.id}
-            textValue={`${assetLabel(candidate)}, ${freeText}`}
+            textValue={[assetLabel(candidate), freeText, ...reasons.map((reason) => reason.text)].join(", ")}
             isDisabled={none}
             onAction={() => onReserve(candidate)}
           >
-            <span className="min-w-0 break-words">{assetLabel(candidate)}</span>
+            <span className="min-w-0 break-words">
+              {assetLabel(candidate)}
+              {reasons.map((reason) => (
+                <span key={reason.id} className="block text-xs text-gray-500 dark:text-neutral-400">
+                  {reason.text}
+                </span>
+              ))}
+            </span>
             <span className="shrink-0 text-xs text-gray-500 dark:text-neutral-400">{freeText}</span>
           </LoadOnOpenMenuItem>
         );
