@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.8.8] - 2026-12-31
+
+### Overdue Gear Blocks Later Events
+
+- Once an event's gear window is over, gear that went out and was not ticked back counts as taken for every later event, until someone ticks it back on that event's checklist. With 3 of 4 mics back, 1 is still taken.
+- Reserving, auto-fill, the Overbooked warning, the pull sheet and "Free right now" all follow. Reservations already made on later events stay and turn Overbooked when too little is left. Ticking the checklist is never blocked.
+- The **Reserve** menu says why: "4 not ticked back from Summer Fest". An Overbooked line says the same, with a link to that event's checklist.
+- Rows with nothing free in the Reserve menu are grey instead of see-through, so the reason stays readable.
+- A tick that arrives late from a phone frees the gear by itself. Until then the gear can show as taken for a while.
+- Gear that goes straight to another show stays out for the first event until it is ticked back there. For lost gear, tick it back and then lower the item's stock.
+- API: candidates and a line's reservations also return `notReturned`. Update the API before the web app, or both together: the new event page needs that field.
+- No migration.
+
 ## [0.8.7] - 2026-12-29
 
 ### Checklist Works Offline
