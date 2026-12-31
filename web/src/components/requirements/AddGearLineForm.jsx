@@ -113,19 +113,19 @@ export default function AddGearLineForm({ onCreate, submitLabel, onAdded }) {
   const typePrompt = kind === KIND.ASSET ? "Type a name or model" : "Type a kind of item";
 
   return (
-    <form onSubmit={handleSubmit} className="mb-6 grid gap-3 sm:grid-cols-[1fr_8rem]">
+    <form onSubmit={handleSubmit} className="mb-6 grid grid-cols-[5rem_1fr] gap-3 md:grid-cols-[3fr_6rem_2fr_auto]">
       <RadioGroup
         value={kind}
         onChange={handleKindChange}
         orientation="horizontal"
-        className="flex flex-wrap items-center gap-x-4 sm:col-span-2"
+        className="col-span-full flex flex-wrap items-center gap-x-4"
       >
         <Label className={labelText}>What do you need?</Label>
         <KindRadio value={KIND.CATEGORY}>Any item of a kind</KindRadio>
         <KindRadio value={KIND.ASSET}>One specific item</KindRadio>
       </RadioGroup>
 
-      <div className="min-w-0">
+      <div className="col-span-full min-w-0 md:col-span-1">
         <ItemPicker
           // Remounted after an add: clearing the text of a focused ComboBox reopens its list.
           key={`${kind}-${addedCount}`}
@@ -166,7 +166,7 @@ export default function AddGearLineForm({ onCreate, submitLabel, onAdded }) {
         />
       </div>
 
-      <div className="min-w-0 sm:col-span-2">
+      <div className="min-w-0">
         <label htmlFor={notesId} className={labelText}>
           Notes (optional)
         </label>
@@ -180,7 +180,7 @@ export default function AddGearLineForm({ onCreate, submitLabel, onAdded }) {
         />
       </div>
 
-      <div className="sm:col-span-2">
+      <div className="col-span-full self-end md:col-span-1">
         <button type="submit" disabled={options.status !== "ready"} className={primaryButton}>
           {submitting ? "Adding..." : submitLabel}
         </button>
