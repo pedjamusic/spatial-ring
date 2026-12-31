@@ -12,17 +12,11 @@ import {
 import { inputClasses } from "../../lib/formStyles";
 import { matchesTyped } from "../../lib/matchesTyped";
 import { toast } from "../../lib/toast";
-import { secondaryButton } from "./styles";
+import { menuItem, popoverSurface, secondaryButton } from "./styles";
 import { LOAD_STATUS } from "./useLines";
 
-// Disabled is a colour and not opacity: a disabled row can say why, and that has to stay readable.
 export function LoadOnOpenMenuItem(props) {
-  return (
-    <MenuItem
-      {...props}
-      className="flex cursor-pointer items-center justify-between gap-3 rounded px-3 py-2 text-sm text-gray-700 outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-gray-500 data-[focused]:bg-gray-300/50 dark:text-gray-200 dark:data-[disabled]:text-neutral-400 dark:data-[focused]:bg-neutral-600/25"
-    />
-  );
+  return <MenuItem {...props} className={menuItem} />;
 }
 
 // A menu whose items are fetched on every open and dropped on close, so it never offers a stale list.
@@ -36,6 +30,7 @@ export default function LoadOnOpenMenu({
   failureMessage,
   emptyText,
   searchLabel,
+  buttonClassName = secondaryButton,
   children,
 }) {
   const [list, setList] = useState({ status: LOAD_STATUS.LOADING });
@@ -88,7 +83,7 @@ export default function LoadOnOpenMenu({
         aria-label={ariaLabel}
         isDisabled={isDisabled}
         isPending={isPending}
-        className={secondaryButton}
+        className={buttonClassName}
       >
         {buttonLabel}
       </Button>
@@ -96,7 +91,7 @@ export default function LoadOnOpenMenu({
         placement="bottom start"
         // A fixed height with search: a list that shrinks while typing would flip the popover, and the
         // search box with it, to the other side of the button.
-        className={`flex w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-gray-200 bg-gray-50/50 shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-800/50 ${searchLabel ? "h-80" : ""}`}
+        className={`flex w-72 max-w-[calc(100vw-2rem)] flex-col ${popoverSurface} ${searchLabel ? "h-80" : ""}`}
       >
         {searchLabel ? (
           <Autocomplete filter={matchesTyped}>

@@ -447,8 +447,8 @@ describe('Event requirements API', () => {
       expect(response.status).toBe(HTTP_OK);
       expect(response.body.hasGearWindow).toBe(true);
       expect(response.body.data[0].reservations).toEqual([
-        { assetId: older.id, quantity: RESERVED_FIRST, asset: { id: older.id, name: older.name, make: 'Shure', model: 'Beta 58' }, notReturned: [] },
-        { assetId: newer.id, quantity: RESERVED_SECOND, asset: { id: newer.id, name: newer.name, make: 'Shure', model: 'SM58' }, notReturned: [] },
+        { assetId: older.id, quantity: RESERVED_FIRST, asset: { id: older.id, name: older.name, make: 'Shure', model: 'Beta 58' }, ticked: false, notReturned: [] },
+        { assetId: newer.id, quantity: RESERVED_SECOND, asset: { id: newer.id, name: newer.name, make: 'Shure', model: 'SM58' }, ticked: false, notReturned: [] },
       ]);
       expect(response.body.data[0].overbooked).toBe(false);
     });
@@ -572,7 +572,11 @@ describe('Event requirements API', () => {
 
       const listed = await request(app).get(url(next.id)).set(auth);
       const candidates = await request(app).get(`${url(next.id, line.body.id)}/candidates`).set(auth);
+      const listedPast = await request(app).get(url(past.id)).set(auth);
 
+      // Only the past event's gear was ticked on a checklist.
+      expect(listedPast.body.data.flatMap((l) => l.reservations.map((r) => r.ticked))).toEqual([true, true, true]);
+      expect(listed.body.data[0].reservations.map((r) => r.ticked)).toEqual([false, false]);
       const [{ overbooked, reservations }] = listed.body.data;
       expect(overbooked).toBe(true);
       const reasons = Object.fromEntries(reservations.map((r) => [r.assetId, r.notReturned]));

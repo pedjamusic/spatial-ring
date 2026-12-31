@@ -41,7 +41,7 @@ export default function KitLines({ kitId, onCreateLine }) {
           {lines.length === 0 ? (
             <div className={emptyNote}>This kit is empty. Add what it should always bring.</div>
           ) : (
-            <ul className="grid gap-3">
+            <ul className="grid gap-2">
               {lines.map((line) => (
                 <GearLine
                   key={line.id}

@@ -1,14 +1,22 @@
 import { toastQueue } from "./toastQueue";
 
-// Helper functions to show toasts
+const TIMEOUT_MS = 5000;
+// Longer when there is something to press: the toast has to be read, reached and clicked.
+const ACTION_TIMEOUT_MS = 10000;
+
+// options.action is { label, onPress }: a button under the message.
+const show = (variant, message, { action, timeout } = {}) =>
+  toastQueue.add(
+    { message, variant, action },
+    { timeout: timeout ?? (action ? ACTION_TIMEOUT_MS : TIMEOUT_MS) },
+  );
+
+// Helper functions to show toasts. Each returns the toast's key, which close takes.
 
 export const toast = {
-  error: (message, options = {}) =>
-    toastQueue.add({ message, variant: "error" }, { timeout: options.timeout ?? 5000 }),
-  success: (message, options = {}) =>
-    toastQueue.add({ message, variant: "success" }, { timeout: options.timeout ?? 5000 }),
-  warning: (message, options = {}) =>
-    toastQueue.add({ message, variant: "warning" }, { timeout: options.timeout ?? 5000 }),
-  info: (message, options = {}) =>
-    toastQueue.add({ message, variant: "info" }, { timeout: options.timeout ?? 5000 }),
+  error: (message, options) => show("error", message, options),
+  success: (message, options) => show("success", message, options),
+  warning: (message, options) => show("warning", message, options),
+  info: (message, options) => show("info", message, options),
+  close: (key) => toastQueue.close(key),
 };

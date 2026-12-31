@@ -101,7 +101,7 @@ export default function RequirementLines({ eventId }) {
               Nothing on the list yet. Add what you need, then reserve the actual gear on each line.
             </div>
           ) : (
-            <ul className="grid gap-3">
+            <ul className="grid gap-2">
               {lines.map((line) => (
                 <RequirementLine
                   key={line.id}

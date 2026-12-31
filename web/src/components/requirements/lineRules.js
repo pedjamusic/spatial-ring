@@ -36,6 +36,16 @@ export function lineStatus(line, hasGearWindow) {
   return { label: "Covered", variant: "green" };
 }
 
+// Why a removed reservation can't be put back as it was, or null when it can. Undo reserves the item
+// again. The API refuses that without event dates or when more is asked than is free (an overbooked
+// line). For ticked gear it would succeed, but the item would come back unticked.
+export function undoBlocker(line, reservation, hasGearWindow) {
+  if (!hasGearWindow) return "the event has no dates";
+  if (line.overbooked) return "the gear is overbooked";
+  if (reservation.ticked) return "its checklist ticks would be lost";
+  return null;
+}
+
 // The words before the earlier event's name, the same in the Reserve menu and on a line.
 export function notReturnedLead(quantity) {
   return `${quantity} not ticked back from`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetLabel, autoFillMessage, lineStatus, parseQuantity, quantityToSet, stillShort } from "./lineRules";
+import { assetLabel, autoFillMessage, lineStatus, parseQuantity, quantityToSet, stillShort, undoBlocker } from "./lineRules";
 
 const line = (over = {}) => ({ quantity: 4, covered: 2, overbooked: false, ...over });
 
@@ -53,6 +53,16 @@ describe("quantityToSet", () => {
   });
   it("keeps the existing count when nothing is free", () => {
     expect(quantityToSet(line(), { reserved: 2, free: 0 })).toBe(2);
+  });
+});
+
+describe("undoBlocker", () => {
+  it("blocks Undo only where reserving again would be refused or lose ticks", () => {
+    const unticked = { ticked: false };
+    expect(undoBlocker(line(), unticked, false)).toBe("the event has no dates");
+    expect(undoBlocker(line({ overbooked: true }), unticked, true)).toBe("the gear is overbooked");
+    expect(undoBlocker(line(), { ticked: true }, true)).toBe("its checklist ticks would be lost");
+    expect(undoBlocker(line(), unticked, true)).toBeNull();
   });
 });
 

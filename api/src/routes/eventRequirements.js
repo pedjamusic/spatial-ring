@@ -37,7 +37,12 @@ const LINE_SELECT = {
   ...LINE_FIELDS_SELECT,
   eventId: true,
   reservations: {
-    select: { assetId: true, quantity: true, asset: { select: ASSET_SUMMARY_SELECT } },
+    select: {
+      assetId: true,
+      quantity: true,
+      asset: { select: ASSET_SUMMARY_SELECT },
+      _count: { select: { movements: true } },
+    },
     orderBy: OLDEST_FIRST,
   },
 };
@@ -48,8 +53,13 @@ async function toLines(event, rows) {
   const overbooked = await overbookedAssets(prisma, event.id, gearWindow(event), assetIds);
   return rows.map((row) => ({
     ...row,
-    // Why it is short, said only where it matters: on an over-booked asset.
-    reservations: row.reservations.map((r) => ({ ...r, notReturned: overbooked.get(r.assetId) ?? [] })),
+    reservations: row.reservations.map(({ _count, ...r }) => ({
+      ...r,
+      // Removing unlinks the movements, so the page must ask first instead of offering Undo.
+      ticked: _count.movements > 0,
+      // Why it is short, said only where it matters: on an over-booked asset.
+      notReturned: overbooked.get(r.assetId) ?? [],
+    })),
     covered: sumQuantities(row.reservations),
     overbooked: row.reservations.some((r) => overbooked.has(r.assetId)),
   }));

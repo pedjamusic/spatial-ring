@@ -290,9 +290,9 @@ it is worked out on every load (`lib/accessories.js`).
 ## Requirements API
 
 Nested under the event in `api/src/routes/eventRequirements.js`. Every response line carries `covered`
-(Σ its reservations), `reservations` (asset and quantity, oldest first) and `overbooked`. The event page turns
-these into the line's colour. It calls a category line "Any item of a kind" and an asset line "One specific
-item", because "category" read as adding the whole category to the event.
+(Σ its reservations), `reservations` (asset, quantity and `ticked`: moved on the checklist; oldest first) and
+`overbooked`. The event page turns these into the line's colour. It calls a category line "Any item of a
+kind" and an asset line "One specific item", because "category" read as adding the whole category to the event.
 
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|

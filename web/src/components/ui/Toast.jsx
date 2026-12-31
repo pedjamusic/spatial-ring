@@ -5,6 +5,7 @@ import {
 } from "react-aria-components";
 
 import { toastQueue } from "../../lib/toastQueue";
+import { focusRing } from "../requirements/styles";
 
 // Toast icons for different variants
 const ToastIcon = ({ variant }) => {
@@ -86,7 +87,7 @@ const ToastIcon = ({ variant }) => {
 // Toast component styled like Preline
 export function Toast({ toast }) {
   // const variant = toast.variant || "info";
-  const { message = "", variant = "info" } = toast.content;
+  const { message = "", variant = "info", action } = toast.content;
 
   const colorClasses = {
     error: "bg-red-100 text-red-800 dark:bg-red-800 dark:text-red-200",
@@ -117,6 +118,18 @@ export function Toast({ toast }) {
             {/* {toast.content} */}
             {message}
           </p>
+          {action && (
+            <Button
+              // The action runs first: it moves focus where it belongs before this toast disappears.
+              onPress={() => {
+                action.onPress();
+                toastQueue.close(toast.key);
+              }}
+              className={`mt-1 cursor-pointer text-sm font-medium text-blue-600 hover:underline dark:text-blue-400 ${focusRing}`}
+            >
+              {action.label}
+            </Button>
+          )}
         </div>
         <div className="ms-auto">
           <Button
