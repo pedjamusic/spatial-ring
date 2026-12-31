@@ -419,7 +419,7 @@ Two separate problems:
    - kits, written once by the planner
    - accessory rules (per wedge: 1 Speakon, 1 power cable) (built)
    - copying another event (built)
-   - an AI draft built from the event description
+   - an AI draft built from the event description (wishful thinking, not planned)
 
 The AI draft is constrained to existing categories and uses kits as examples. Its output is always a draft
 for the planner to accept. It never reserves anything. Kits come before AI because there is no usage
